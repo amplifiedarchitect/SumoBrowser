@@ -1,0 +1,10 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo Shields fingerprinting protection (sumo_farbling.h).
+blink_core_sources_sumo = [
+  "sumo_farbling.cc",
+  "sumo_farbling.h",
+  "sumo_font_allowlist.cc",
+  "sumo_font_allowlist.h",
+]

@@ -1,0 +1,51 @@
+diff --git a/chrome/installer/mini_installer/BUILD.gn b/chrome/installer/mini_installer/BUILD.gn
+index df9408bb1666cce96dd4fa716205b446164641de..cb03719368530edfeb50160e5012d1b6e7248222 100644
+--- a/chrome/installer/mini_installer/BUILD.gn
++++ b/chrome/installer/mini_installer/BUILD.gn
+@@ -151,10 +151,14 @@ action("mini_installer_archive") {
+   inputs = [
+     "$root_out_dir/chrome.dll",
+     "$root_out_dir/chrome_elf.dll",
+-    "$root_out_dir/chrome.exe",
++    "$root_out_dir/sumo.exe",
+     "$root_out_dir/locales/en-US.pak",
+     "$root_out_dir/setup.exe",
+     "//chrome/tools/build/win/makecab.py",
++    "$root_gen_dir/chrome/browser/sumo/server/sumo_server_resources.stamp",
++    "$root_out_dir/sumo_filters.txt",
++    "$root_out_dir/sumo_resources.json",
++    "$root_out_dir/sumo_scriptlets.txt",
+     release_file,
+   ]
+ 
+@@ -194,6 +198,8 @@ action("mini_installer_archive") {
+     "//chrome",
+     "//chrome:chrome_dll",
+     "//chrome/browser/extensions/default_extensions",
++    "//chrome/browser/sumo/server:sumo_server_resources_copy",
++    "//chrome/browser/sumo_shields:filters",
+     "//chrome/chrome_elf",
+     "//chrome/common/win:eventlog_provider",
+     "//chrome/installer/setup",
+@@ -302,6 +308,7 @@ template("generate_mini_installer") {
+ 
+     libs = [ "setupapi.lib" ]
+ 
++    forward_variables_from(invoker, [ "data_deps" ])
+     deps = [
+       ":copy_signing",
+       ":lib",
+@@ -334,6 +341,13 @@ template("generate_mini_installer") {
+ 
+ generate_mini_installer("mini_installer") {
+   rc_file = packed_files_rc_file
++
++  # What makes a release's small update (sumo/scripts/release/small_update.py):
++  # the program inside it, and the diff tool of the same source.
++  data_deps = [
++    "//chrome/installer/sumo_updater",
++    "//components/zucchini",
++  ]
+ }
+ 
+ if (enable_uncompressed_archive) {

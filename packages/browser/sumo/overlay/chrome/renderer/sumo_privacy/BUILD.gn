@@ -1,0 +1,17 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+source_set("sumo_privacy") {
+  sources = [
+    "sumo_drm_notice_watcher.cc",
+    "sumo_drm_notice_watcher.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/common/sumo_privacy:mojom",
+    "//content/public/renderer",
+    "//media",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink_headers",
+  ]
+}

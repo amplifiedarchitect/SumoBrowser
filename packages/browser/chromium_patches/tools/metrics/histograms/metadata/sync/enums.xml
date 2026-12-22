@@ -1,0 +1,12 @@
+diff --git a/tools/metrics/histograms/metadata/sync/enums.xml b/tools/metrics/histograms/metadata/sync/enums.xml
+index 0dba4e9fd0ead177850e6805dcf90990d3ae2bbd..6cf6f533aecec09fd03ca8b9e03c7bf4651d4203 100644
+--- a/tools/metrics/histograms/metadata/sync/enums.xml
++++ b/tools/metrics/histograms/metadata/sync/enums.xml
+@@ -848,6 +848,7 @@ chromium-metrics-reviews@google.com.
+   <int value="100392" label="iOSSafetyPromoImpressionsCounter"/>
+   <int value="100393" label="iOSSafetyPromoOptOut"/>
+   <int value="100394" label="ReadAloudOptedIn"/>
++  <int value="100387" label="PinnedThirdPartyLlmMigrationComplete"/>
+ <!-- LINT.ThenChange(/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc:ChromeSyncablePref)-->
+ 
+ <!-- LINT.IfChange(IosSyncablePref) -->

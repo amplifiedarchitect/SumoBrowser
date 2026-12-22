@@ -1,0 +1,15 @@
+diff --git a/chrome/common/extensions/api/_api_features.json b/chrome/common/extensions/api/_api_features.json
+index de51bdc488221fa8b358caf983873ded87bbc620..33d1c101e2fd2d2ed1f02f9f47ba40dbd4e8ab05 100644
+--- a/chrome/common/extensions/api/_api_features.json
++++ b/chrome/common/extensions/api/_api_features.json
+@@ -194,6 +194,10 @@
+     ],
+     "contexts": ["privileged_extension"]
+   }],
++  "sumo": {
++    "dependencies": ["permission:sumo"],
++    "contexts": ["privileged_extension"]
++  },
+   "browsingData": {
+     "dependencies": ["permission:browsingData"],
+     "contexts": ["privileged_extension"]

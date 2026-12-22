@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/lifetime/BUILD.gn b/chrome/browser/lifetime/BUILD.gn
+index 91c69700a76d297298372aa5d745f270a3e25d43..37e938c749ac07bf0f70a67213c017d2ffadcb59 100644
+--- a/chrome/browser/lifetime/BUILD.gn
++++ b/chrome/browser/lifetime/BUILD.gn
+@@ -172,6 +172,7 @@ source_set("impl") {
+       "//chrome/browser/metrics/desktop_session_duration",
+       "//chrome/browser/notifications",
+       "//chrome/browser/sessions",
++      "//chrome/browser/sumo_close_warning",
+       "//chrome/browser/ui:browser_init_state",
+       "//chrome/browser/ui:browser_manager_service",
+       "//chrome/browser/ui:browser_window_header",

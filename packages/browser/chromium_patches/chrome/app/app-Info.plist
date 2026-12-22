@@ -1,0 +1,22 @@
+diff --git a/chrome/app/app-Info.plist b/chrome/app/app-Info.plist
+index 6fada0a2b1a1f4b5675fc657a3a7b2337e43c4a1..5eacd309c6190880249dab16a46bce955c08357f 100644
+--- a/chrome/app/app-Info.plist
++++ b/chrome/app/app-Info.plist
+@@ -725,5 +725,17 @@
+ 	<array>
+ 		<string>_googlecast._tcp</string>
+ 	</array>
++  <key>SUPublicEDKey</key>
++  <string>${SUMO_SPARKLE_PUBLIC_KEY}</string>
++  <key>SUEnableAutomaticChecks</key>
++  <true/>
++  <key>SUScheduledCheckInterval</key>
++  <integer>3600</integer>
++  <key>SUAllowsAutomaticUpdates</key>
++  <true/>
++  <key>SUAutomaticallyUpdate</key>
++  <true/>
++	<key>CrProductDirName</key>
++	<string>${SUMO_PRODUCT_DIR_NAME}</string>
+ </dict>
+ </plist>

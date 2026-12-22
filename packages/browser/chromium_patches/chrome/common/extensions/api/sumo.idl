@@ -1,0 +1,260 @@
+diff --git a/chrome/common/extensions/api/sumo.idl b/chrome/common/extensions/api/sumo.idl
+new file mode 100644
+index 0000000000000000000000000000000000000000..01655f93c8d51a436977ba1b09823e76446fcf96
+--- /dev/null
++++ b/chrome/common/extensions/api/sumo.idl
+@@ -0,0 +1,254 @@
++// Copyright 2024 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// sumo API for accessing system-level browser functionality
++namespace sumo {
++
++  // Selection type for choosePath.
++  // file: Only files can be selected (default).
++  // folder: Only folders/directories can be selected.
++  enum SelectionType {
++    file,
++    folder
++  };
++
++  // Options for choosePath
++  dictionary ChoosePathOptions {
++    // Restrict what can be selected.
++    // Default: file
++    SelectionType? type;
++
++    // Title displayed in the dialog window.
++    // Default: OS-provided default title
++    DOMString? title;
++
++    // Starting directory for the dialog.
++    // If invalid or not provided, falls back to OS default.
++    DOMString? startingDirectory;
++  };
++
++  // Result from choosePath
++  dictionary SelectedPath {
++    // Full absolute path (e.g., "/Users/user/projects/myapp")
++    DOMString path;
++
++    // File or folder name (e.g., "myapp")
++    DOMString name;
++  };
++
++  // Settings-related types
++  dictionary PrefObject {
++    DOMString key;
++    DOMString type;
++    any value;
++  };
++
++  // Callback for settings functions
++  callback GetPrefCallback = void(PrefObject pref);
++  callback SetPrefCallback = void(boolean success);
++
++  // Callback for metrics logging
++  callback VoidCallback = void();
++
++  // Callback for getting version number
++  callback GetVersionNumberCallback = void(DOMString version);
++
++  // Callback for choosePath.
++  // |result|: Selected path info, or null if user cancelled.
++  callback ChoosePathCallback = void(optional SelectedPath result);
++
++  // Callback for showToast.
++  // |shown|: True if the toast was displayed, false if it was suppressed.
++  callback ShowToastCallback = void(boolean shown);
++
++  // Callback for showInfoBar.
++  callback ShowInfoBarCallback = void(boolean shown);
++
++  // Options for requestAttention.
++  dictionary RequestAttentionOptions {
++    // Keep bouncing until Sumo becomes the active app, rather than
++    // bouncing once.
++    // Default: false
++    boolean? critical;
++  };
++
++  // Callback for requestAttention.
++  // |requested|: True if the request was made; false when Sumo is
++  //     already the active app or the platform has no dock to bounce.
++  callback RequestAttentionCallback = void(boolean requested);
++
++  // Callback for setDockBadge.
++  // |set|: True if the badge was updated; false on platforms without one.
++  callback SetDockBadgeCallback = void(boolean set);
++
++  // One device on this profile's sync chain.
++  dictionary SyncDevice {
++    DOMString guid;
++    DOMString name;
++    // "desktop_or_laptop", "phone", "tablet", ...
++    DOMString type;
++    DOMString os;
++    // When the device last reported, in seconds since the epoch.
++    double lastUpdated;
++    boolean isCurrentDevice;
++    // The device removes itself when asked (newer Sumo and Brave versions).
++    boolean supportsSelfDelete;
++  };
++
++  dictionary SyncStatus {
++    // False where sync can't run: incognito, guest and Tor windows.
++    boolean available;
++    // The chain's id at sumo-link (lowercase hex); empty outside a chain.
++    DOMString chainId;
++    // The engine is running and has reached the server.
++    boolean active;
++    // The sync server this profile uses now (sumo-link's port on this PC).
++    DOMString serverUrl;
++    SyncDevice[] devices;
++  };
++
++  dictionary SyncCode {
++    // The chain's seed as time-limited words (valid for a day), for another
++    // device's joinSyncChain.
++    DOMString code;
++    // The chain id |code| belongs to.
++    DOMString chainId;
++    // The seed itself (24 words) for sumo-link, which gives it to this PC's
++    // other profiles and to phones (the pairing code).
++    DOMString seed;
++  };
++
++  callback GetSyncStatusCallback = void(SyncStatus status);
++  callback SyncCodeCallback = void(SyncCode result);
++  callback SyncChainIdCallback = void(DOMString chainId);
++  callback SyncDoneCallback = void(boolean done);
++
++  interface Functions {
++    // Settings API functions - compatible with chrome.settingsPrivate
++    // Gets a specific preference value
++    // |name|: The preference name (e.g., "nxtscape.default_provider").
++    // |callback|: Called with the preference object.
++    static void getPref(
++        DOMString name,
++        GetPrefCallback callback);
++
++    // Sets a specific preference value
++    // |name|: The preference name (e.g., "nxtscape.default_provider").
++    // |value|: The value to set.
++    // |pageId|: Optional page ID for settings tracking (can be empty string).
++    // |callback|: Called with success status.
++    static void setPref(
++        DOMString name,
++        any value,
++        optional DOMString pageId,
++        SetPrefCallback callback);
++
++    // Gets the browser version number
++    // |callback|: Called with the version string.
++    static void getVersionNumber(
++        GetVersionNumberCallback callback);
++
++    // Gets the Sumo version number
++    // |callback|: Called with the version string.
++    static void getSumoVersionNumber(
++        GetVersionNumberCallback callback);
++
++    // Opens a native OS file/folder picker dialog.
++    // Returns the selected path or null if the user cancels.
++    //
++    // |options|: Configuration for the picker dialog.
++    // |callback|: Called with the result.
++    //
++    // Errors:
++    // - "Could not show file dialog" if no browser window context available
++    static void choosePath(
++        optional ChoosePathOptions options,
++        ChoosePathCallback callback);
++
++    // Shows a transient toast notification in the active browser window. The
++    // message is supplied dynamically, so no resource string is required.
++    // |message|: The text to display in the toast.
++    // |durationMs|: How long the toast stays visible, in milliseconds. Clamped
++    //     to [1000, 30000]. Defaults to the standard toast timeout if omitted.
++    // |callback|: Called with true if the toast was shown, false if it was
++    //     suppressed (e.g. by the user's toast alert-level setting).
++    static void showToast(
++        DOMString message,
++        optional long durationMs,
++        ShowToastCallback callback);
++
++    // Shows a simple alert infobar in the active browser tab.
++    // |message|: Text to display.
++    // |callback|: Called with whether the infobar was shown.
++    static void showInfoBar(
++        DOMString message,
++        ShowInfoBarCallback callback);
++    // Sumo: reveals a local file or folder in the OS file manager
++    // (Explorer/Finder), highlighting it. Used by the chat "file links"
++    // feature so file:// paths the agent writes are clickable.
++    //
++    // |path|: Absolute local path to reveal.
++    // |callback|: Called when the request has been dispatched.
++    static void showItemInFolder(
++        DOMString path,
++        optional VoidCallback callback);
++
++    // Asks the operating system to draw the person's attention to Sumo:
++    // on macOS, the dock icon bounces once, or until Sumo is active when
++    // |options.critical| is true. Use it when something needs the person, such
++    // as an agent waiting for a sign-in.
++    // |options|: How insistent the request is.
++    // |callback|: Called with whether a request was made.
++    static void requestAttention(
++        optional RequestAttentionOptions options,
++        RequestAttentionCallback callback);
++
++    // Stops a bounce started by requestAttention, for when the need has passed
++    // before the person looked.
++    // |callback|: Called once the request is cancelled.
++    static void cancelAttention(VoidCallback callback);
++
++    // Shows |text| as a badge on the Sumo dock icon (macOS), such as the
++    // number of agents waiting. An empty string removes the badge.
++    // |text|: The badge text; keep it to a few characters.
++    // |callback|: Called with whether the badge was updated.
++    static void setDockBadge(
++        DOMString text,
++        SetDockBadgeCallback callback);
++
++    // Sumo Sync. This profile's state on its sync chain and the devices on it.
++    // |callback|: Called with the status.
++    static void getSyncStatus(GetSyncStatusCallback callback);
++
++    // The code another device joins this profile's chain with. Outside a chain
++    // it is a new chain's code: tell sumo-link its chainId
++    // (/control/sync-chain), then joinSyncChain(code) here to start it.
++    // |callback|: Called with the code and its chain id.
++    static void createSyncCode(SyncCodeCallback callback);
++
++    // The chain id a code belongs to (time-limited or plain 24 words), so the
++    // caller can tell sumo-link before joining. Fails on an invalid or expired
++    // code.
++    // |code|: The words.
++    // |callback|: Called with the chain id.
++    static void getSyncChainId(DOMString code, SyncChainIdCallback callback);
++
++    // Joins the chain |code| belongs to and starts sync. Answers once this
++    // device appears on the chain (the server has answered), or fails: an
++    // invalid or expired code, a deleted chain, or no answer in 60 seconds.
++    // |code|: The words.
++    // |callback|: Called with true once joined.
++    static void joinSyncChain(DOMString code, SyncDoneCallback callback);
++
++    // Leaves the chain: this device is removed from it and sync stops. The
++    // data stays on this device.
++    // |callback|: Called with true when done.
++    static void leaveSyncChain(SyncDoneCallback callback);
++
++    // Removes another device from the chain.
++    // |guid|: The device's guid from getSyncStatus.
++    // |callback|: Called with true when the removal was sent.
++    static void removeSyncDevice(DOMString guid, SyncDoneCallback callback);
++  };
++};

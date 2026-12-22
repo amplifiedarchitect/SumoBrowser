@@ -1,0 +1,51 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo notifications without UI: the Local State prefs (registered by
+# //chrome/browser/prefs:impl), the catalog format and the rules that pick a
+# notice. The service and the popup are in //chrome/browser/ui
+# (ui/sumo_notices, ui/views/sumo_notices).
+
+import("//chrome/browser/sumo_update/buildflags.gni")
+import("//testing/test.gni")
+
+source_set("sumo_notices") {
+  sources = [
+    "sumo_notices_catalog.cc",
+    "sumo_notices_catalog.h",
+  ]
+
+  # The keys that verify a remote catalog (PublicKeys()): none outside the official build.
+  if (sumo_official_build) {
+    _keys = string_join(",", sumo_notices_public_keys)
+  } else {
+    _keys = ""
+  }
+  defines = [ "SUMO_NOTICES_PUBLIC_KEYS=\"$_keys\"" ]
+  deps = [
+    "//base",
+    "//components/prefs",
+    "//third_party/boringssl",
+  ]
+  public_deps = [ "//url" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "sumo_notices_catalog_unittest.cc" ]
+  deps = [
+    ":sumo_notices",
+    "//base",
+    "//testing/gtest",
+    "//third_party/boringssl",
+  ]
+}
+
+# The same tests as a small binary of their own (unit_tests is far too big to
+# build for them): out/<dir>/sumo_notices_unittests.exe.
+test("sumo_notices_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+  ]
+}

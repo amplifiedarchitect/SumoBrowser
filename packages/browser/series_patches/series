@@ -1,0 +1,30 @@
+# Sumo Series Patches (GNU Quilt format)
+#
+# List patches in order, one per line.
+# Paths are relative to this directory.
+#
+# Example:
+#   core/ungoogled-chromium/disable-crash-reporter.patch
+#   core/ungoogled-chromium/disable-google-host-detection.patch
+#   extra/ungoogled-chromium/add-flag-for-custom-ntp.patch
+#
+# Comments start with #
+# Inline comments: path/to/patch.patch # comment here
+
+
+# Sumo: no Google service by default. ungoogled-chromium's
+# maintained patches, copied verbatim from tag 155.0.8059.39-1 (BSD-3-Clause,
+# core/LICENSE.ungoogled-chromium). Refresh for a new Chromium:
+#   bash ../sumo/ungoogled-refresh.sh <ungoogled tag>
+# Chromium 160 (12-14; ungoogled-chromium had no 160 tag yet): disable-gcm and
+# disable-profile-avatar-downloading are ported by hand (the same function bodies
+# emptied; GCMClientImpl's heartbeat functions are gone in 160); the other three
+# apply as copied. Refresh from ungoogled's 160 tag once it exists.
+# The rest of Sumo's de-Google work (pref defaults, component updater switch,
+# DRM notice) lives in sumo/overlay/chrome/browser/sumo_privacy and
+# chromium_patches; record: research/release-plan.md §6 (Sumo workspace).
+core/ungoogled-chromium/disable-gcm.patch                    # GCM/FCM: checkin, c2dm register, mtalk
+core/ungoogled-chromium/disable-gaia.patch                   # Gaia fetches (accounts.google.com/ListAccounts)
+core/ungoogled-chromium/disable-network-time-tracker.patch   # clients2.google.com/time
+core/inox-patchset/0003-disable-autofill-download-manager.patch  # content-autofill.googleapis.com form queries
+core/ungoogled-chromium/disable-profile-avatar-downloading.patch # gstatic profile avatars

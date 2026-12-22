@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index babf845b412ef0f4a79319d673e8284dcea921c1..7b982d6cfa43c40eed94130f170712167505756e 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -5,6 +5,7 @@
+ assert(is_win || is_mac || is_linux || is_chromeos)
+ 
+ import("//build/config/ui.gni")
++import("//chrome/browser/sparkle_buildflags.gni")
+ import("//ui/webui/webui_features.gni")
+ 
+ source_set("toolbar") {
+@@ -232,6 +233,9 @@ source_set("impl") {
+     ":toolbar",
+     "//base:i18n",
+     "//build:branding_buildflags",
++    "//chrome/browser/sumo/core:action_utils",
++    "//chrome/browser/sumo/core:prefs",
++    "//chrome/browser/sumo/customization:prefs",
+     "//cc/paint",
+     "//chrome/app:branded_strings",
+     "//chrome/app:branded_strings_grit",
+@@ -387,6 +391,14 @@ source_set("impl") {
+     "//ui/views/controls/webview",
+   ]
+ 
++  if (is_win && enable_sumo_updater) {
++    sources += [
++      "sumo_update_button.cc",
++      "sumo_update_button.h",
++    ]
++    deps += [ "//chrome/browser/sumo_update:browser_update_policy" ]
++  }
++
+   if (use_aura) {
+     deps += [ "//ui/aura" ]
+   }

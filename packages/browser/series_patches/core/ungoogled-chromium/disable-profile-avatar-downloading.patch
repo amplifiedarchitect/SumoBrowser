@@ -1,0 +1,16 @@
+# Stop downloading of profile avatar (trk:271:...)
+
+diff --git a/chrome/browser/profiles/profile_avatar_downloader.cc b/chrome/browser/profiles/profile_avatar_downloader.cc
+index ad884137f8c8aabb14dc63a220325769d4107294..9c888f6f990418b7e5e6749ae4caccdd87650a38 100644
+--- a/chrome/browser/profiles/profile_avatar_downloader.cc
++++ b/chrome/browser/profiles/profile_avatar_downloader.cc
+@@ -27,8 +27,7 @@ ProfileAvatarDownloader::ProfileAvatarDownloader(size_t icon_index,
+                                                  FetchCompleteCallback callback)
+     : icon_index_(icon_index), callback_(std::move(callback)) {
+   CHECK(!callback_.is_null(), base::NotFatalUntil::M162);
+-  GURL url(std::string(kHighResAvatarDownloadUrlPrefix) +
+-           profiles::GetDefaultAvatarIconFileNameAtIndex(icon_index));
++  GURL url(std::string("about:blank"));
+   net::NetworkTrafficAnnotationTag traffic_annotation =
+       net::DefineNetworkTrafficAnnotation("profile_avatar", R"(
+         semantics {

@@ -1,0 +1,15 @@
+{
+  "ports": {
+    "server": 9100,
+    "cdp": 9000,
+    "proxy": 9100
+  },
+  "directories": {
+    "resources": "./resources",
+    "execution": "./out"
+  },
+  "instance": {
+    "sumo_version": "",
+    "chromium_version": ""
+  }
+}

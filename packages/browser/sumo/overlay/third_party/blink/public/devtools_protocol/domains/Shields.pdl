@@ -1,0 +1,91 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Sumo Shields (built-in ad and tracker blocking) for agents: what the address-bar
+# Shields button shows, its "Shields for this site" switch and the switch of each
+# kind of protection.
+
+experimental domain Shields
+  depends on Browser
+  depends on Target
+
+  experimental type BlockedHost extends object
+    properties
+      string host
+      integer count
+
+  # A kind of protection under the site switch.
+  experimental type Protection extends string
+    enum
+      ads
+      fingerprinting
+      cookies
+      https
+
+  # Whether each kind of protection is on for the site (its own choice, else the
+  # default in Settings; off while Shields are off for the site).
+  experimental type Protections extends object
+    properties
+      boolean ads
+      boolean fingerprinting
+      # Third-party cookies blocked.
+      boolean cookies
+      # Plain-HTTP pages tried over HTTPS first.
+      boolean https
+
+  experimental type SiteStatus extends object
+    properties
+      # Host the per-site setting applies to (the page's top-level host).
+      string host
+      # Whether Shields block on this site: its own setting, else the global switch.
+      boolean enabled
+      # True when the site has its own setting.
+      boolean siteOverride
+      # The global switch (Settings > Advanced > Shields).
+      boolean globalEnabled
+      # Each kind of protection on this site.
+      Protections protections
+      # Requests blocked on the tab's current page (with a tab only).
+      optional integer blockedCount
+      # Most blocked hosts on the tab's current page, most first (with a tab only).
+      optional array of BlockedHost blockedHosts
+
+  # Shields status for a tab's current page, or for a URL. Give one of targetId,
+  # tabId or url.
+  command getStatus
+    parameters
+      optional Target.TargetID targetId
+      optional Browser.TabID tabId
+      optional string url
+      optional Browser.BrowserContextID browserContextId
+    returns
+      SiteStatus status
+
+  # Turns Shields on or off for a site, remembered (the toolbar switch). Give one of
+  # targetId, tabId or url. With a tab, the page reloads so the change applies now
+  # unless reload is false.
+  command setSiteEnabled
+    parameters
+      boolean enabled
+      optional Target.TargetID targetId
+      optional Browser.TabID tabId
+      optional string url
+      optional boolean reload
+      optional Browser.BrowserContextID browserContextId
+    returns
+      SiteStatus status
+
+  # Turns one kind of protection on or off for a site, remembered (the switches in
+  # the Shields panel). Give one of targetId, tabId or url. With a tab, the page
+  # reloads so the change applies now unless reload is false.
+  command setSiteProtection
+    parameters
+      Protection protection
+      boolean enabled
+      optional Target.TargetID targetId
+      optional Browser.TabID tabId
+      optional string url
+      optional boolean reload
+      optional Browser.BrowserContextID browserContextId
+    returns
+      SiteStatus status

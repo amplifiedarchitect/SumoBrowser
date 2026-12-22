@@ -1,0 +1,35 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo's start with the computer, as setup.exe (its uninstall) sees it.
+import("//testing/test.gni")
+
+assert(is_win)
+
+source_set("sumo_login") {
+  sources = [
+    "login_entries.cc",
+    "login_entries.h",
+  ]
+  deps = [ "//base" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "login_entries_unittest.cc" ]
+  deps = [
+    ":sumo_login",
+    "//base",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+}
+
+# Small enough to build for these alone: out/<dir>/sumo_login_unittests.exe.
+test("sumo_login_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//chrome/browser/sumo_store:unit_tests",
+  ]
+}

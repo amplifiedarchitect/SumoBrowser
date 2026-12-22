@@ -1,0 +1,36 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import("//chrome/process_version_rc_template.gni")
+
+# The program inside a small update (sumo_updater_main.cc). It is the same for every release:
+# sumo/scripts/release/small_update.py puts a release's changes behind it.
+executable("sumo_updater") {
+  sources = [
+    "sumo_updater_main.cc",
+    "update_package.cc",
+    "update_package.h",
+  ]
+
+  configs -= [ "//build/config/win:console" ]
+  configs += [ "//build/config/win:windowed" ]
+
+  deps = [
+    ":version",
+    "//base",
+    "//build/win:default_exe_manifest",
+    "//chrome/install_static:install_static_util",
+    "//chrome/installer/util:metainstaller_utils",
+    "//components/zucchini:zucchini_lib",
+  ]
+
+  libs = [
+    "bcrypt.lib",
+    "winhttp.lib",
+  ]
+}
+
+process_version_rc_template("version") {
+  template_file = "sumo_updater_version.rc.version"
+  output = "$target_gen_dir/sumo_updater_version.rc"
+}

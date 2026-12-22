@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/ui/extensions/BUILD.gn b/chrome/browser/ui/extensions/BUILD.gn
+index 213e253a82814d2077d0e0b96eed5167b6229e70..2213c4f9f779adcdb4101dada2b1e4f2011a2bc5 100644
+--- a/chrome/browser/ui/extensions/BUILD.gn
++++ b/chrome/browser/ui/extensions/BUILD.gn
+@@ -185,6 +185,7 @@ source_set("impl") {
+     "upload_extension_to_account_dialog.cc",
+   ]
+   deps = [
++    "//chrome/browser/sumo/core",
+     ":extension_post_install_dialog",
+     ":extensions",
+     "//chrome/app:generated_resources",

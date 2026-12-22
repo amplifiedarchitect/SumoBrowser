@@ -1,0 +1,41 @@
+{
+  "block": [
+    ["https://securepubads.g.doubleclick.net/tag/js/gpt.js", "https://www.cnn.com/", "script"],
+    ["https://securepubads.g.doubleclick.net/gampad/ads?gdfp_req=1", "https://www.cnn.com/", "xmlhttprequest"],
+    ["https://tpc.googlesyndication.com/safeframe/1-0-40/html/container.html", "https://www.cnn.com/", "subdocument"],
+    ["https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", "https://www.example.org/", "script"],
+    ["https://c.amazon-adsystem.com/aax2/apstag.js", "https://www.cnn.com/", "script"],
+    ["https://ib.adnxs.com/ttj?id=123", "https://www.cnn.com/", "script"],
+    ["https://cdn.taboola.com/libtrc/cnn-network/loader.js", "https://www.cnn.com/", "script"],
+    ["https://widgets.outbrain.com/outbrain.js", "https://www.example.org/", "script"],
+    ["https://www.google-analytics.com/analytics.js", "https://www.example.org/", "script"],
+    ["https://sb.scorecardresearch.com/beacon.js", "https://www.cnn.com/", "script"],
+    ["https://static.criteo.net/js/ld/publishertag.js", "https://www.example.org/", "script"],
+    ["https://connect.facebook.net/en_US/fbevents.js", "https://www.example.org/", "script"],
+    ["https://example.com/banner_ads/sumo-test-1.png", "http://127.0.0.1:8000/", "image"]
+  ],
+  "allow": [
+    ["https://www.youtube.com/s/player/0004de42/player_ias.vflset/en_US/base.js", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "script"],
+    ["https://rr3---sn-ab5l6nrr.googlevideo.com/videoplayback?expire=1", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "xmlhttprequest"],
+    ["https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg", "https://www.youtube.com/", "image"],
+    ["https://www.google.com/xjs/_/js/k=xjs.s.en.js", "https://www.google.com/search?q=weather", "script"],
+    ["https://accounts.google.com/gsi/client", "https://www.example.org/", "script"],
+    ["https://www.google.com/recaptcha/api.js", "https://www.example.org/", "script"],
+    ["https://js.stripe.com/v3/", "https://www.example.org/", "script"],
+    ["https://www.paypal.com/sdk/js?client-id=test", "https://www.example.org/", "script"],
+    ["https://challenges.cloudflare.com/turnstile/v0/api.js", "https://www.example.org/", "script"],
+    ["https://en.wikipedia.org/static/images/icons/wikipedia.png", "https://en.wikipedia.org/wiki/Ad_blocking", "image"],
+    ["https://en.wikipedia.org/w/load.php?lang=en&modules=startup&only=scripts&raw=1", "https://en.wikipedia.org/wiki/Ad_blocking", "script"],
+    ["https://github.githubassets.com/assets/app.js", "https://github.com/", "script"],
+    ["https://m.media-amazon.com/images/I/61abc.jpg", "https://www.amazon.com/", "image"],
+    ["https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js", "https://www.example.org/", "script"],
+    ["https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js", "https://www.example.org/", "script"],
+    ["https://fonts.googleapis.com/css2?family=Inter", "https://www.example.org/", "stylesheet"],
+    ["https://brave.com/static-assets/images/brave-logo-sans-text.svg", "https://brave.com", "image"],
+    ["https://amplifiedarchitect.com/sumo/", "https://amplifiedarchitect.com/", "subdocument"]
+  ],
+  "scripts": {
+    "https://www.youtube.com/watch?v=aqz-KE-bpKQ": ["adPlacements", "playerAds", "adSlots"],
+    "https://m.youtube.com/watch?v=aqz-KE-bpKQ": ["adPlacements", "playerAds", "adSlots"]
+  }
+}

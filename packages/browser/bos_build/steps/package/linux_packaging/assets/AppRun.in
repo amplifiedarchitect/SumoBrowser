@@ -1,0 +1,45 @@
+#!/bin/sh
+THIS="$(readlink -f "$0")"
+HERE="$(dirname "$THIS")"
+export CHROME_WRAPPER="$THIS"
+BROWSER="${HERE}@@APP_DIR@@/@@BROWSER_NAME@@"
+LIBRARIES="${HERE}@@APP_DIR@@${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# Web pages run in a sandbox made of user namespaces. A system may keep those
+# from apps that are not installed (Ubuntu 23.10 and later does), and there the
+# browser ends at once, without a word. The .deb brings the permission.
+only_installed_apps() {
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] ||
+    [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ] ||
+    [ "$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)" = 0 ]
+}
+if ! only_installed_apps; then
+  export LD_LIBRARY_PATH="$LIBRARIES"
+  exec "$BROWSER" "$@"
+fi
+
+STARTED="$(date +%s)"
+LD_LIBRARY_PATH="$LIBRARIES" "$BROWSER" "$@"
+CODE=$?
+# Not the sandbox: the browser ran, or it ended by itself.
+if [ "$CODE" -lt 128 ] || [ "$(($(date +%s) - STARTED))" -gt 15 ]; then
+  exit "$CODE"
+fi
+TITLE="@@DISPLAY_NAME@@ needs its .deb package here"
+TEXT="This system keeps the protection @@DISPLAY_NAME@@ puts around web pages for installed apps, so the AppImage can't start.
+
+Install the .deb package instead:
+@@HOMEPAGE_URL@@"
+printf '%s\n\n%s\n' "$TITLE" "$TEXT" >&2
+if command -v zenity >/dev/null; then
+  zenity --error --title="$TITLE" --text="$TEXT"
+elif command -v kdialog >/dev/null; then
+  kdialog --title "$TITLE" --error "$TEXT"
+elif command -v xmessage >/dev/null; then
+  xmessage -center "$TITLE
+
+$TEXT"
+elif command -v notify-send >/dev/null; then
+  notify-send "$TITLE" "$TEXT"
+fi >/dev/null 2>&1
+exit "$CODE"

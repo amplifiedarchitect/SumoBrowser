@@ -1,0 +1,19 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+source_set("sumo_shields") {
+  sources = [
+    "sumo_cosmetic_render_frame_observer.cc",
+    "sumo_cosmetic_render_frame_observer.h",
+  ]
+
+  deps = [
+    "//base",
+    "//chrome/common/sumo_shields:mojom",
+    "//components/content_settings/renderer",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink_headers",
+    "//url",
+  ]
+}

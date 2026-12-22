@@ -1,0 +1,39 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare_args() {
+  # Amplified Architect's official build. It turns on every updater (the browser's own,
+  # the bundled extensions', the Shields filter lists'), each from
+  # amplifiedarchitect.com/sumo/ and verified with sumo_update_public_key. A build from the
+  # source leaves this off: it has no update URL and no key, so it never installs Sumo's
+  # releases over itself.
+  sumo_official_build = false
+
+  # Base64 Ed25519 public key that verifies the appcast and the filter-list manifest. Only the
+  # official build sets it; the private half never enters the source.
+  sumo_update_public_key = ""
+
+  # Base64 Ed25519 public keys that verify the notices catalog (Sumo notifications): the key in
+  # use, then a spare that takes over if it is ever replaced. Separate from the update key, so
+  # a leaked notices key can never sign an update. Only the official build sets them.
+  sumo_notices_public_keys = []
+
+  # Sumo's release number on the Chromium version it ships: Chromium 159.0.8154.59, Sumo
+  # release 2 is update-feed version 159.0.8154.59.2.
+  sumo_release_number = 0
+
+  # The Microsoft Store build: Windows ships as an MSIX package
+  # (sumo/scripts/make-msix.py), which the Store signs and updates. The updater and
+  # mini_installer stay off (build-windows.sh SUMO_STORE=1). A packaged install also starts
+  # SumoLink at login by the package's startup task (sumo_store::IsPackaged, at run time).
+  sumo_store_build = false
+  # The agent extension's ID: the public half of the key its CRX is signed with. Sumo's key gives
+  # this one; a contributor without it signs with a developer key, and build_sumo_agent.sh writes
+  # that key's ID for build-windows.sh / build-linux.sh to set here.
+  sumo_agent_extension_id = "ecofhaglfmcenbodjofeljcmbjidndea"
+}
+
+assert(!sumo_official_build || sumo_update_public_key != "",
+       "sumo_official_build needs sumo_update_public_key")
+assert(!sumo_official_build || sumo_notices_public_keys != [],
+       "sumo_official_build needs sumo_notices_public_keys")

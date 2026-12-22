@@ -1,0 +1,9 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import("//mojo/public/tools/bindings/mojom.gni")
+
+mojom("mojom") {
+  sources = [ "sumo_cosmetic_filters.mojom" ]
+  public_deps = [ "//mojo/public/mojom/base" ]
+}

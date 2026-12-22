@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/sync/BUILD.gn b/chrome/browser/sync/BUILD.gn
+index 3198567864b9153aefa43ef37a51a25dd36ba099..a300a92736d5282034c56c8d24611fd94c44f78b 100644
+--- a/chrome/browser/sync/BUILD.gn
++++ b/chrome/browser/sync/BUILD.gn
+@@ -85,6 +85,8 @@ source_set("sync") {
+   ]
+   deps = [
+     ":data_type_store_service_factory",
++    "//brave/browser/sync",
++    "//chrome/browser/sumo_link:prefs",
+     "//chrome/app:branded_strings",
+     "//chrome/app:branded_strings_grit",
+     "//chrome/app:generated_resources",

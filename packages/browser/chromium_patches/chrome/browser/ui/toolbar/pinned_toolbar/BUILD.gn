@@ -1,0 +1,21 @@
+diff --git a/chrome/browser/ui/toolbar/pinned_toolbar/BUILD.gn b/chrome/browser/ui/toolbar/pinned_toolbar/BUILD.gn
+index a0a1051717903c9c6b309169c20207c98060e74a..7e91db3445f5ff98335d7cd19513094cd8facb33 100644
+--- a/chrome/browser/ui/toolbar/pinned_toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/pinned_toolbar/BUILD.gn
+@@ -40,6 +40,8 @@ source_set("impl") {
+     deps = [
+       "//chrome/browser:primitives",
+       "//chrome/browser/glic/public:features",
++      "//chrome/browser/sumo/core:action_utils",
++      "//chrome/browser/sumo/core:prefs",
+       "//chrome/browser/translate",
+       "//chrome/browser/ttc/core:features",
+       "//chrome/browser/ui:browser_actions",
+@@ -64,6 +66,7 @@ if (!is_android) {
+       ":pinned_toolbar",
+       "//chrome/browser/glic/public:features",
+       "//chrome/browser/ttc/core:features",
++      "//chrome/browser/sumo/core:prefs",
+       "//chrome/browser/ui:ui_features",
+       "//chrome/browser/ui/actions:actions_headers",
+       "//chrome/browser/ui/browser_window",

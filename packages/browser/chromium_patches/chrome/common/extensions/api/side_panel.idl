@@ -1,0 +1,62 @@
+diff --git a/chrome/common/extensions/api/side_panel.idl b/chrome/common/extensions/api/side_panel.idl
+index afc66fce49630092688c57ad007aa33069f3702a..f50a4dae935dfd0060879d50d62825250ad36802 100644
+--- a/chrome/common/extensions/api/side_panel.idl
++++ b/chrome/common/extensions/api/side_panel.idl
+@@ -127,10 +127,33 @@ namespace sidePanel {
+     DOMString path;
+   };
+ 
++  // Options for toggling the side panel on a specific tab (Sumo).
++  dictionary SumoToggleOptions {
++    // The tab on which to toggle the side panel. Required.
++    long tabId;
++    // Optional desired state. If true, opens the panel. If false, closes it.
++    // If omitted, toggles the current state.
++    boolean? open;
++  };
++
++  // Result of toggling the side panel (Sumo).
++  dictionary SumoToggleResult {
++    // Whether the side panel is now open.
++    boolean opened;
++  };
++
++  // Options for checking if the side panel is open on a specific tab (Sumo).
++  dictionary SumoIsOpenOptions {
++    // The tab to check. Required.
++    long tabId;
++  };
++
+   callback VoidCallback = void();
+   callback PanelOptionsCallback = void(PanelOptions options);
+   callback PanelBehaviorCallback = void(PanelBehavior behavior);
+   callback PanelLayoutCallback = void(PanelLayout layout);
++  callback SumoToggleCallback = void(SumoToggleResult result);
++  callback SumoIsOpenCallback = void(boolean isOpen);
+ 
+   interface Functions {
+     // Configures the side panel.
+@@ -185,6 +208,23 @@ namespace sidePanel {
+     static void close(
+         CloseOptions options,
+         VoidCallback callback);
++
++    // Toggles the extension's side panel on a specific tab (Sumo).
++    // Opens the panel if closed, closes if open. The panel is contextual
++    // (tab-specific only) and will not appear on other tabs.
++    // Auto-registers a contextual panel if none exists for the tab.
++    // |options|: Specifies the tab on which to toggle the side panel.
++    // |callback|: Called with the result indicating if the panel is now open.
++    [nodoc] static void sumoToggle(
++        SumoToggleOptions options,
++        SumoToggleCallback callback);
++
++    // Checks if the extension's side panel is open on a specific tab (Sumo).
++    // |options|: Specifies the tab to check.
++    // |callback|: Called with true if the panel is open, false otherwise.
++    [nodoc] static void sumoIsOpen(
++        SumoIsOpenOptions options,
++        SumoIsOpenCallback callback);
+   };
+ 
+   interface Events {

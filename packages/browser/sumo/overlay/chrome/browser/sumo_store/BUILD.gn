@@ -1,0 +1,24 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo as a Microsoft Store (MSIX) package (research/release-plan.md section 9):
+# whether this process runs packaged, and the package's startup task.
+assert(is_win)
+
+source_set("sumo_store") {
+  sources = [
+    "sumo_store.cc",
+    "sumo_store.h",
+  ]
+  deps = [ "//base" ]
+}
+
+# Run in //chrome/installer/sumo_login:sumo_login_unittests.
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "sumo_store_unittest.cc" ]
+  deps = [
+    ":sumo_store",
+    "//testing/gtest",
+  ]
+}

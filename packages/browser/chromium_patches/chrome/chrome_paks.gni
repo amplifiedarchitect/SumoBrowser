@@ -1,0 +1,20 @@
+diff --git a/chrome/chrome_paks.gni b/chrome/chrome_paks.gni
+index d3e76c19e5ab08552f1ce216ca24b59bf43c230b..e13d5b474deafae4cf816f97115a3d6a6bfec31b 100644
+--- a/chrome/chrome_paks.gni
++++ b/chrome/chrome_paks.gni
+@@ -249,6 +249,7 @@ template("chrome_extra_paks") {
+         "$root_gen_dir/chrome/browser/actor/resources/actor_browser_resources.pak",
+         "$root_gen_dir/chrome/browser/actor/resources/actor_common_resources.pak",
+         "$root_gen_dir/chrome/browser/indigo/resources/indigo_browser_resources.pak",
++        "$root_gen_dir/chrome/sumo_onboarding_resources.pak",
+         "$root_gen_dir/chrome/certificate_manager_resources.pak",
+         "$root_gen_dir/chrome/contextual_cueing_internals_resources.pak",
+         "$root_gen_dir/chrome/craft_resources.pak",
+@@ -300,6 +301,7 @@ template("chrome_extra_paks") {
+ 
+       deps += [
+         "//chrome/browser/actor/resources:browser_resources",
++        "//chrome/browser/sumo/onboarding:resources",
+         "//chrome/browser/indigo/resources:browser_resources",
+         "//chrome/browser/resources/contextual_cueing/internals:resources",
+         "//components/headless/command_handler",

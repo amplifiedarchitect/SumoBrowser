@@ -1,0 +1,33 @@
+diff --git a/chrome/installer/setup/BUILD.gn b/chrome/installer/setup/BUILD.gn
+index e7e695f652355604ceea7d9739dcb95f73769fad..9ee8cb79e3e1b73523e44827a6872daf18cc9160 100644
+--- a/chrome/installer/setup/BUILD.gn
++++ b/chrome/installer/setup/BUILD.gn
+@@ -11,6 +11,8 @@ import("//testing/test.gni")
+ if (is_win) {
+   executable("setup") {
+     sources = [
++      "sumo_install_ui.cc",
++      "sumo_install_ui.h",
+       "setup.rc",
+       "setup_main.cc",
+       "setup_main.h",
+@@ -37,6 +39,7 @@ if (is_win) {
+       "//chrome/chrome_elf:constants",
+       "//chrome/common:constants",
+       "//chrome/install_static:install_static_util",
++      "//chrome/installer/sumo_login",
+       "//chrome/installer/util:with_rc_strings",
+       "//chrome/windows_services/elevated_tracing_service:integration",
+       "//components/crash/core/app",
+@@ -48,7 +51,10 @@ if (is_win) {
+       "//url",
+     ]
+ 
+-    libs = [ "netapi32.lib" ]
++    libs = [
++      "comctl32.lib",
++      "netapi32.lib",
++    ]
+   }
+ 
+   static_library("lib") {

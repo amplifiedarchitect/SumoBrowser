@@ -1,0 +1,28 @@
+diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
+index 675d962c271ce44eb4ae5bf8643d8774b7505fe8..99bdb09318e2582ca48d4fb7ee1395fb5bf8ed55 100644
+--- a/third_party/blink/renderer/core/BUILD.gn
++++ b/third_party/blink/renderer/core/BUILD.gn
+@@ -24,6 +24,7 @@ import("//third_party/blink/renderer/core/animation/build.gni")
+ import("//third_party/blink/renderer/core/animation_frame/build.gni")
+ import("//third_party/blink/renderer/core/annotation/build.gni")
+ import("//third_party/blink/renderer/core/canvas_interventions/build.gni")
++import("//third_party/blink/renderer/core/sumo/build.gni")
+ import("//third_party/blink/renderer/core/clipboard/build.gni")
+ import("//third_party/blink/renderer/core/content_capture/build.gni")
+ import("//third_party/blink/renderer/core/context_features/build.gni")
+@@ -280,6 +281,7 @@ component("core") {
+                          "",
+                          "canvas_interventions")
+   sources += rebase_path(blink_core_sources_clipboard, "", "clipboard")
++  sources += rebase_path(blink_core_sources_sumo, "", "sumo")
+   sources +=
+       rebase_path(blink_core_sources_content_capture, "", "content_capture")
+   sources +=
+@@ -406,6 +408,7 @@ component("core") {
+ 
+   deps = [
+     ":core_generated_cc_only",
++    "//crypto",
+     ":font_resource",
+     ":generate_eventhandler_names",
+     ":make_deprecation_info",

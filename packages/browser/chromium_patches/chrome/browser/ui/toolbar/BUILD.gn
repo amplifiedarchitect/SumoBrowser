@@ -1,0 +1,21 @@
+diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
+index be10612ca8e33880899a1b673ee9cd22a6de5a6f..eb12d6ecf9d4ef0328f4ff877943a0f7586acc35 100644
+--- a/chrome/browser/ui/toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/BUILD.gn
+@@ -107,6 +107,8 @@ source_set("toolbar") {
+ source_set("impl") {
+   sources = []
+   deps = [
++    "//chrome/browser/sumo_tor",
++    "//chrome/browser/sumo/core",
+     ":toolbar",
+     "//components/subscription_eligibility:tier_names",
+   ]
+@@ -270,6 +272,7 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//chrome/browser/sumo/core:prefs",
+       "//chrome/browser/extensions",
+       "//chrome/browser/ui:ui_features",
+       "//chrome/browser/ui/extensions",

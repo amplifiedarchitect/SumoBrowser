@@ -1,0 +1,47 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo's own What's New (research/release-plan.md section 7): one local page,
+# chrome://whats-new (sumo://whats-new), built from notes/<version>.md, opened
+# once after a Sumo feature release (startup_browser_creator_impl.cc).
+
+# The page as one C++ string. A new release adds its notes file here.
+action("page") {
+  script = "generate_page.py"
+  sources = [ "notes/0.53.md" ]
+  outputs = [ "$target_gen_dir/sumo_whats_new_page.h" ]
+  args = [
+           "--out",
+           rebase_path(outputs[0], root_build_dir),
+         ] + rebase_path(sources, root_build_dir)
+}
+
+# The prefs and the startup decision (registered from chrome/browser/prefs,
+# read by chrome/browser/ui/startup).
+source_set("sumo_whats_new") {
+  sources = [
+    "sumo_whats_new.cc",
+    "sumo_whats_new.h",
+  ]
+  deps = [
+    "//base",
+    "//base/version_info",
+    "//components/prefs",
+  ]
+}
+
+# The WebUI that serves the page (registered from chrome_web_ui_configs.cc).
+source_set("ui") {
+  sources = [
+    "sumo_whats_new_ui.cc",
+    "sumo_whats_new_ui.h",
+  ]
+  public_deps = [ "//content/public/browser" ]
+  deps = [
+    ":page",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+    "//services/network/public/mojom",
+  ]
+}

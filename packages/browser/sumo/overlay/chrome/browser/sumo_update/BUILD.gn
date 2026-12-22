@@ -1,0 +1,67 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import("//build/buildflag_header.gni")
+import("//chrome/browser/sparkle_buildflags.gni")
+import("//chrome/browser/sumo_update/buildflags.gni")
+
+# Store policy: only the Store updates a Store app.
+assert(!sumo_store_build || !enable_sumo_updater,
+       "sumo_store_build needs enable_sumo_updater = false")
+
+buildflag_header("buildflags") {
+  header = "buildflags.h"
+  flags = [
+    "SUMO_OFFICIAL_BUILD=$sumo_official_build",
+    "SUMO_AGENT_EXTENSION_ID=\"$sumo_agent_extension_id\"",
+  ]
+}
+
+source_set("sumo_update") {
+  sources = [
+    "sumo_update_config.cc",
+    "sumo_update_config.h",
+  ]
+
+  # Only this file is rebuilt when the key or the release number changes.
+  defines = [
+    "SUMO_UPDATE_PUBLIC_KEY=\"$sumo_update_public_key\"",
+    "SUMO_RELEASE_NUMBER=$sumo_release_number",
+  ]
+  public_deps = [ ":buildflags" ]
+  deps = [
+    "//base",
+    "//base/version_info",
+  ]
+}
+
+if (is_win) {
+  # What the browser's feed offers. On its own so its tests build as a small binary.
+  source_set("browser_update_policy") {
+    sources = [
+      "browser_update_policy.cc",
+      "browser_update_policy.h",
+    ]
+    public_deps = [
+      "//base",
+      "//url",
+    ]
+    deps = [
+      "//chrome/browser/sumo/server:update_policy",
+      "//net",
+    ]
+  }
+
+  source_set("browser_update_policy_unit_tests") {
+    testonly = true
+    sources = [ "browser_update_policy_unittest.cc" ]
+    deps = [
+      ":browser_update_policy",
+      "//base",
+      "//testing/gtest",
+    ]
+  }
+
+  # Sumo's own updater. Its sources are the //chrome/browser target's, which has the network and
+  # first-run code it needs.
+}

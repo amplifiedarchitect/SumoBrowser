@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+index 7dbf9fb2fdb74c29b8f149ab7c7bbc098d95a371..fd1873a92d17e98ad335c727238d5dce6fed32d0 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
++++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+@@ -17,6 +17,7 @@ if (!is_android) {
+       "//chrome/browser:repost_form_warning_controller",
+       "//chrome/browser/actor",
+       "//chrome/browser/background",
++      "//chrome/browser/sumo/core:prefs",
+       "//chrome/browser/content_settings",
+       "//chrome/browser/content_settings:content_settings_factory",
+       "//chrome/browser/custom_handlers",

@@ -1,0 +1,12 @@
+diff --git a/tools/metrics/histograms/metadata/toasts/enums.xml b/tools/metrics/histograms/metadata/toasts/enums.xml
+index e4ee7d4a9a6fee1c91053022448cdfaa51c858f6..918b3aa7c5f2b084bc046d8ccb7343af77c5e71b 100644
+--- a/tools/metrics/histograms/metadata/toasts/enums.xml
++++ b/tools/metrics/histograms/metadata/toasts/enums.xml
+@@ -134,6 +134,7 @@ chromium-metrics-reviews@google.com.
+   <int value="71" label="Contextual tasks citation not found"/>
+   <int value="72" label="TTC safety blocked error"/>
+   <int value="73" label="Indigo Web &amp; App Activity off"/>
++  <int value="59" label="BrowserOS extension toast"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(/chrome/browser/ui/toasts/api/toast_id.h:ToastId) -->

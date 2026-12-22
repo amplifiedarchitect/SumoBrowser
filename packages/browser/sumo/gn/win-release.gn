@@ -1,0 +1,54 @@
+# Sumo — Windows x64 release, cross-compiled from WSL (Chromium's clang-cl/lld-link
+# + Chromium's hermetic Windows toolchain: a packaged VS + SDK, docs/win_cross.md
+# in Chromium). The build that gets installed.
+# Based on bos_build/config/gn/flags.windows.release.gn, except:
+#   target_os = "win"          required on a Linux host (else a Linux build)
+#   is_official_build = false  no ThinLTO: an LTO link of chrome.dll needs more
+#                              RAM than this WSL has; security fixes are in the
+#                              source either way
+#   enable_sumo_updater = false  the updater is on only in the official build (SUMO_OFFICIAL=1, build-windows.sh)
+
+target_os  = "win"
+target_cpu = "x64"
+
+is_debug           = false
+is_component_build = false
+is_official_build  = false
+is_clang           = true
+use_siso           = false
+use_sysroot        = false
+
+symbol_level          = 0
+blink_symbol_level    = 0
+v8_symbol_level       = 0
+exclude_unwind_tables = true
+chrome_pgo_phase      = 0
+dcheck_always_on      = false
+enable_swiftshader    = false
+treat_warnings_as_errors = false
+# Chromium's field-trial testing config switches on its experiments in every unofficial build
+# (160's turned on a new app menu without Sumo's Tor items). Sumo ships Chromium's release
+# defaults, as on Linux and Android.
+disable_fieldtrial_testing_config = true
+
+# Compile cache (sumo-paths.sh: sumo_sccache_env puts sccache on PATH, cache on the
+# build disk). Chromium's win toolchain prefixes clang-cl with it
+# (build/toolchain/win/toolchain.gni); it also turns precompiled headers off, which
+# sccache can't cache.
+cc_wrapper = "sccache"
+
+# One link at a time: the low-resource build runs under a 6 GB memory cap beside other heavy
+# work on the build machine, and chrome.dll alone peaks at 4.65 GiB.
+concurrent_links = 1
+
+proprietary_codecs = true
+ffmpeg_branding    = "Chrome"
+enable_widevine    = true
+
+google_api_key               = ""
+google_default_client_id     = ""
+google_default_client_secret = ""
+use_official_google_api_keys = false
+use_unofficial_version_number = false
+
+enable_sumo_updater = false

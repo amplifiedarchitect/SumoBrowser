@@ -1,0 +1,18 @@
+diff --git a/chrome/browser/mac/BUILD.gn b/chrome/browser/mac/BUILD.gn
+index dde93f7332e9e2d1a5ebbb12c5d4216d66ef5b38..dd6967dd085b258b462a6cb340e17c3d59cef5db 100644
+--- a/chrome/browser/mac/BUILD.gn
++++ b/chrome/browser/mac/BUILD.gn
+@@ -50,6 +50,13 @@ source_set("key_window_notifier") {
+   public_deps = [ "//base" ]
+ }
+ 
++# Keep the Sparkle interface independently reachable by updater UI targets.
++# The implementation remains in //chrome/browser:core because it uses browser
++# process state, while :core already depends on the updater UI.
++source_set("sparkle_glue_headers") {
++  public = [ "sparkle_glue.h" ]
++}
++
+ source_set("mac") {
+   public = [
+     "auth_session_request.h",

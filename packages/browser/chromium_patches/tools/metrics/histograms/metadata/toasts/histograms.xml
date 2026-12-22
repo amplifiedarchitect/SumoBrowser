@@ -1,0 +1,12 @@
+diff --git a/tools/metrics/histograms/metadata/toasts/histograms.xml b/tools/metrics/histograms/metadata/toasts/histograms.xml
+index a11ccdbe2e6119dde93d08af93719afc0895756a..25abb856e77fb6cc7ebe2cb03e5c3feed2b07ec2 100644
+--- a/tools/metrics/histograms/metadata/toasts/histograms.xml
++++ b/tools/metrics/histograms/metadata/toasts/histograms.xml
+@@ -12,6 +12,7 @@ found in the LICENSE file.
+ 
+ <variants name="ToastName">
+   <variant name="AddedToReadingList" summary="add to reading list"/>
++  <variant name="BrowserOSToast" summary="BrowserOS extension toast"/>
+   <variant name="AutofillAiFetchEntityErrorMessage"
+       summary="Autofill AI fetch entity error message"/>
+   <variant name="AutofillAiPreFetchErrorMessage"

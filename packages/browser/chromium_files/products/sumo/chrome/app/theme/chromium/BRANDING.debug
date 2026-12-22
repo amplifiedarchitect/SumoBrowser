@@ -1,0 +1,10 @@
+COMPANY_FULLNAME=Amplified Architect Development
+COMPANY_SHORTNAME=Amplified Architect Dev
+PRODUCT_FULLNAME=Sumo Dev
+PRODUCT_SHORTNAME=Sumo Dev
+PRODUCT_INSTALLER_FULLNAME=Sumo Dev Installer
+PRODUCT_INSTALLER_SHORTNAME=Sumo Dev Installer
+COPYRIGHT=Copyright @2025@ Amplified Architect Development. All rights reserved.
+MAC_BUNDLE_ID=com.amplifiedarchitect.dev.Sumo
+MAC_CREATOR_CODE=Cr24
+MAC_TEAM_ID=

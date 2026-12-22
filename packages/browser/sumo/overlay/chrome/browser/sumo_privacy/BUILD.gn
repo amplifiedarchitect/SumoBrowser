@@ -1,0 +1,85 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import("//extensions/buildflags/buildflags.gni")
+
+# Sumo contacts no Google service by default. Pref defaults (used by
+# //chrome/browser/prefs:impl) and the DRM notice (bound in
+# chrome_browser_interface_binders.cc). The component updater switch itself is
+# in components/component_updater (chromium_patches).
+
+source_set("pref_defaults") {
+  sources = [
+    "sumo_pref_defaults.cc",
+    "sumo_pref_defaults.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/common:constants",
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/browser:cookie_settings",
+    "//components/content_settings/core/common",
+    "//components/contextual_search:prefs",
+    "//components/lens:enterprise_policy",
+    "//components/metrics:metrics_pref_names",
+    "//components/omnibox/browser:pref_names",
+    "//components/optimization_guide/core:features",
+    "//components/optimization_guide/core:ondevice",
+    "//components/policy/core/common:common_constants",
+    "//components/pref_registry",
+    "//components/prefs",
+    "//components/safe_browsing/core/common:safe_browsing_prefs",
+    "//components/translate/core/browser:translate_pref_names",
+    "//extensions/buildflags",
+  ]
+  if (enable_extensions_core) {
+    deps += [ "//extensions/browser" ]
+  }
+}
+
+# Limits the tabs automation opens over CDP (Settings > Advanced). Used by
+# //chrome/browser/devtools (the CDP entry points) and //chrome/browser/prefs:impl
+# (the Local State pref).
+source_set("automation_tab_limit") {
+  sources = [
+    "sumo_automation_tab_limit.cc",
+    "sumo_automation_tab_limit.h",
+  ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "sumo_automation_tab_limit_unittest.cc" ]
+  deps = [
+    ":automation_tab_limit",
+    "//base",
+    "//testing/gtest",
+  ]
+}
+
+source_set("sumo_privacy") {
+  sources = [
+    "sumo_drm_notice.cc",
+    "sumo_drm_notice.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/sumo/core",
+    "//chrome/browser/infobars",
+    "//components/component_updater",
+    "//components/infobars/content",
+    "//components/infobars/core",
+    "//components/prefs",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//ui/base",
+    "//url",
+  ]
+  public_deps = [ "//chrome/common/sumo_privacy:mojom" ]
+}

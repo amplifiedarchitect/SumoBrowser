@@ -1,0 +1,75 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# SumoLink: the phone's encrypted way to the
+# user's own PC. sumo-link.exe (packages/link, Go; build_sumo_link.sh; prep copies
+# it to bin/; sumo-link on Linux) is staged in <out>/SumoLink next to sumo.exe, as SumoTor is.
+copy("link_binary") {
+  sources = [
+    "bin/SUMO_LINK_VERSION",
+    "bin/THIRD_PARTY_LICENSES.txt",
+  ]
+  if (is_win) {
+    sources += [ "bin/sumo-link.exe" ]
+  } else {
+    sources += [ "bin/sumo-link" ]
+  }
+  outputs = [ "$root_out_dir/SumoLink/{{source_file_part}}" ]
+}
+
+# macOS: the same folder inside the framework's Resources (base::DIR_ASSETS on
+# Mac), collected by the framework bundle through sumo_link's deps. Signed by
+# bos_build/steps/sign/macos.py; the browser runs a copy from the user data.
+if (is_mac) {
+  bundle_data("link_bundle_data") {
+    sources = [
+      "bin/SUMO_LINK_VERSION",
+      "bin/THIRD_PARTY_LICENSES.txt",
+      "bin/sumo-link",
+    ]
+    outputs = [ "{{bundle_resources_dir}}/SumoLink/{{source_file_part}}" ]
+  }
+}
+
+# The Local State prefs (registered from chrome/browser/prefs).
+source_set("prefs") {
+  sources = [
+    "sumo_link_prefs.cc",
+    "sumo_link_prefs.h",
+  ]
+  public_deps = [ "//url" ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}
+
+# SumoLinkManager: follows the switch, starts and stops sumo-link, the login
+# entry (chrome_browser_main.cc starts it after the browser started).
+source_set("sumo_link") {
+  sources = [
+    "sumo_link_manager.cc",
+    "sumo_link_manager.h",
+  ]
+  public_deps = [ ":prefs" ]
+  deps = [
+    "//base",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/net",
+    "//chrome/common",
+    "//components/prefs",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+  if (is_win) {
+    deps += [ "//chrome/browser/sumo_store" ]
+  }
+  if (is_win || is_linux) {
+    data_deps = [ ":link_binary" ]
+  }
+  if (is_mac) {
+    deps += [ ":link_bundle_data" ]
+  }
+}

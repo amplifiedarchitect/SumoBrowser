@@ -1,0 +1,26 @@
+diff --git a/chrome/test/BUILD.gn b/chrome/test/BUILD.gn
+index 6f6d03b77d7c248657eadaca891554b1b5dc8396..0c48767006c3e680fef94a309e6a3f87b61c330c 100644
+--- a/chrome/test/BUILD.gn
++++ b/chrome/test/BUILD.gn
+@@ -2511,6 +2511,10 @@ test("unit_tests") {
+     "//chrome/browser/breadcrumbs:unit_tests",
+     "//chrome/browser/browser_actuator:unit_tests",
+     "//chrome/browser/browser_actuator/internals:unit_tests",
++    "//chrome/browser/sumo/core:unit_tests",
++    "//chrome/browser/sumo_privacy:unit_tests",
++    "//chrome/browser/sumo_notices:unit_tests",
++    "//chrome/browser/sumo/server:unit_tests",
+     "//chrome/browser/browsing_data:unit_tests",
+     "//chrome/browser/btm:unit_tests",
+     "//chrome/browser/chooser_controller:unit_tests",
+@@ -2847,6 +2851,10 @@ test("unit_tests") {
+     # but when we tried to pull it up to the common.gypi level, it broke
+     # other things like the ui and startup tests. *shrug*
+     ldflags = [ "-Wl,-ObjC" ]
++
++    if (enable_sparkle) {
++      configs += [ "//third_party/sparkle:sparkle_link_test" ]
++    }
+   }
+ 
+   if (enable_paint_preview) {

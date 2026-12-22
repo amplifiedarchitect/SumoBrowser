@@ -1,0 +1,78 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Stage the bundled filter corpus + scriptlet resources next to sumo.exe so
+# the adblock service can load them at startup (base::DIR_ASSETS):
+#   sumo_filters.txt    -- EasyList + EasyPrivacy (network + cosmetic)
+#   sumo_scriptlets.txt -- Brave's curated list with the uBO `##+js(...)` rules
+#   sumo_resources.json -- the scriptlet resource library (json-prune, set, ...)
+copy("filters") {
+  sources = [
+    "filters/sumo_filters.txt",
+    "filters/sumo_scriptlets.txt",
+    "resources/sumo_resources.json",
+  ]
+  outputs = [ "$root_out_dir/{{source_file_part}}" ]
+}
+
+source_set("sumo_shields") {
+  data_deps = [ ":filters" ]
+
+  sources = [
+    "adblock_engine.cc",
+    "adblock_engine.h",
+    "adblock_request_util.cc",
+    "adblock_request_util.h",
+    "adblock_service.cc",
+    "adblock_service.h",
+    "adblock_service_factory.cc",
+    "adblock_service_factory.h",
+    "default_filter_list.cc",
+    "default_filter_list.h",
+    "sumo_adblock_proxying_url_loader_factory.cc",
+    "sumo_adblock_proxying_url_loader_factory.h",
+    "sumo_cosmetic_filters_host.cc",
+    "sumo_cosmetic_filters_host.h",
+    "sumo_filter_updater.cc",
+    "sumo_filter_updater.h",
+    "sumo_shields_cookies.cc",
+    "sumo_shields_cookies.h",
+    "sumo_shields_site_settings.cc",
+    "sumo_shields_site_settings.h",
+    "sumo_shields_tab_helper.cc",
+    "sumo_shields_tab_helper.h",
+  ]
+
+  deps = [
+    "//base",
+    "//brave/components/brave_shields/core/common/adblock:adblock",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sumo/core",
+    "//chrome/browser/sumo_update",
+    "//chrome/common:constants",
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/common",
+    "//components/keyed_service/core",
+    "//components/pref_registry",
+    "//components/prefs",
+    "//content/public/browser",
+    "//crypto",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/boringssl",
+    "//third_party/rust/cxx/v1:lib",
+    "//third_party/zlib/google:compression_utils",
+    "//url",
+  ]
+
+  public_deps = [
+    "//base",
+    "//brave/components/brave_shields/core/common/adblock:adblock",
+    "//chrome/common/sumo_shields:mojom",
+    "//components/keyed_service/core",
+  ]
+}

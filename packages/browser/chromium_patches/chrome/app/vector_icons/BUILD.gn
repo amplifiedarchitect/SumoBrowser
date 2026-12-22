@@ -1,0 +1,12 @@
+diff --git a/chrome/app/vector_icons/BUILD.gn b/chrome/app/vector_icons/BUILD.gn
+index 72f9649c0fc23fe21649781e9e229455cb67ebfd..556ea6bf43ab12dcf9eb857b544c474a27baebb9 100644
+--- a/chrome/app/vector_icons/BUILD.gn
++++ b/chrome/app/vector_icons/BUILD.gn
+@@ -175,6 +175,7 @@ aggregate_vector_icons("chrome_vector_icons") {
+     "incognito_circle_filled.icon",
+     "incognito_old.icon",
+     "incognito_refresh_menu_old.icon",
++    "sumo_tor.icon",
+     "info.icon",
+     "info_old.icon",
+     "input.icon",

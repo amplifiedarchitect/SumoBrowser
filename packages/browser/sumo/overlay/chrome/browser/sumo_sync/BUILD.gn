@@ -1,0 +1,30 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo Sync's change notifier.
+source_set("sumo_sync") {
+  sources = [
+    "sumo_sync_notifier.cc",
+    "sumo_sync_notifier.h",
+    "sumo_sync_notifier_factory.cc",
+    "sumo_sync_notifier_factory.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/net",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sumo_link:prefs",
+    "//chrome/browser/sync",
+    "//chrome/browser/sync:factories",
+    "//components/keyed_service/core",
+    "//components/prefs",
+    "//components/sync",
+    "//components/sync_device_info",
+    "//net",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+}

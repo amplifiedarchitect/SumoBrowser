@@ -1,0 +1,20 @@
+diff --git a/components/vector_icons/BUILD.gn b/components/vector_icons/BUILD.gn
+index e44ad62df67d1e8289f56a20c944291a0888dcad..61c9d40fc95409b841235490b97b6edf04021451 100644
+--- a/components/vector_icons/BUILD.gn
++++ b/components/vector_icons/BUILD.gn
+@@ -93,6 +93,7 @@ if (current_toolchain == default_toolchain) {
+       "certificate_old.icon",
+       "chat.icon",
+       "chat_old.icon",
++      "chat_orange.icon",
+       "chat_spark.icon",
+       "chat_spark_old.icon",
+       "check_circle_filled.icon",
+@@ -537,7 +538,6 @@ if (current_toolchain == default_toolchain) {
+ 
+     if (is_chrome_branded) {
+       sources += [
+-        "google_chrome/audio_spark.icon",
+         "google_chrome/fast_forward_circle_spark.icon",
+         "google_chrome/google_agentspace_monochrome_logo.icon",
+         "google_chrome/google_agentspace_monochrome_logo_25.icon",

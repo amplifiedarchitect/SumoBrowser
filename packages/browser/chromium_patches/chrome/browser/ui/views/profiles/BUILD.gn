@@ -1,0 +1,16 @@
+diff --git a/chrome/browser/ui/views/profiles/BUILD.gn b/chrome/browser/ui/views/profiles/BUILD.gn
+index d438a8477d74de4681f7966cc0d90e9a783c6377..460d84e22d9db40c18034db36142dda1b90b3ddd 100644
+--- a/chrome/browser/ui/views/profiles/BUILD.gn
++++ b/chrome/browser/ui/views/profiles/BUILD.gn
+@@ -1300,7 +1300,11 @@ if (enable_dice_support) {
+       "//chrome/app:generated_resources",
+       "//chrome/browser:browser_process",
+       "//chrome/browser:global_features",
++      # The split controller owns the WebUI and waits for the browsing profile's
++      # extension loader; dependencies on the parent UI target cannot supply it.
++      "//chrome/browser/sumo/onboarding",
+       "//chrome/browser/enterprise",
++      "//chrome/browser/extensions",
+       "//chrome/browser/policy",
+       "//chrome/browser/prefs",
+       "//chrome/browser/profiles:profile",

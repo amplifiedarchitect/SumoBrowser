@@ -1,0 +1,157 @@
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+index 3dacee3a721f7ea5be4066512a77c91a52cdec2b..124d12a5942dd1dec7786a8af31d2edd983c2c55 100644
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -269,6 +269,107 @@ if (!is_android) {
+     ]
+   }
+ 
++  # Sumo: Tor windows, the question before closing a window with several tabs,
++  # and Sumo notifications. These sat in //chrome/browser/ui:ui until Chromium
++  # 160 removed it; //chrome/browser:browser depends on this target.
++  source_set("sumo_ui") {
++    sources = [
++      "sumo_agent_run/sumo_agent_run_guard.cc",
++      "sumo_agent_run/sumo_agent_run_guard.h",
++      "sumo_close_warning/sumo_close_warning_dialog.cc",
++      "sumo_close_warning/sumo_close_warning_dialog.h",
++      "sumo_link/sumo_link_tray.cc",
++      "sumo_link/sumo_link_tray.h",
++      "sumo_link/sumo_tray_host.h",
++      "sumo_notices/sumo_notices_service.cc",
++      "sumo_notices/sumo_notices_service.h",
++      "sumo_tor/sumo_onion_location_tab_helper.cc",
++      "sumo_tor/sumo_onion_location_tab_helper.h",
++      "sumo_tor/sumo_onion_navigation_throttle.cc",
++      "sumo_tor/sumo_onion_navigation_throttle.h",
++      "sumo_tor/sumo_tor_theme.cc",
++      "sumo_tor/sumo_tor_theme.h",
++      "sumo_tor/sumo_tor_window.cc",
++      "sumo_tor/sumo_tor_window.h",
++      "views/sumo_notices/sumo_notice_popup_view.cc",
++      "views/sumo_notices/sumo_notice_popup_view.h",
++    ]
++    deps = [
++      "//chrome/browser:fullscreen",
++      "//chrome/browser/lifetime",
++      ":browser_commands",
++      ":browser_window_header",
++      ":unload_controller",
++      "//base",
++      "//chrome/app:command_ids",
++      "//chrome/app:generated_resources",
++      "//chrome/app/theme:chrome_unscaled_resources",
++      "//chrome/app/theme:theme_resources",
++      "//chrome/app/vector_icons",
++      "//chrome/browser:browser_process",
++      "//chrome/browser/infobars",
++      "//chrome/browser/lifetime:termination_notification",
++      "//chrome/browser/media/webrtc",
++      "//chrome/browser/profiles:profile",
++      "//chrome/browser/profiles:profile_manager",
++      "//chrome/browser/status_icons",
++      "//chrome/browser/sumo/core",
++      "//chrome/browser/sumo/core:product",
++      "//chrome/browser/sumo_close_warning",
++      "//chrome/browser/sumo_link:prefs",
++      "//chrome/browser/sumo_notices",
++      "//chrome/browser/sumo_tor",
++      "//chrome/browser/sumo_update",
++      "//chrome/browser/ui/browser_window",
++      "//chrome/browser/ui/color:color_headers",
++      "//chrome/browser/ui/navigator",
++      "//chrome/browser/ui/tabs:tab_strip",
++      "//components/constrained_window",
++      "//components/infobars/content",
++      "//components/infobars/core",
++      "//components/keep_alive_registry",
++      "//components/prefs",
++      "//components/sessions",
++      "//components/tabs:public",
++      "//content/public/browser",
++      "//net",
++      "//services/data_decoder/public/cpp",
++      "//services/network/public/cpp",
++      "//services/network/public/mojom",
++      "//skia",
++      "//ui/base",
++      "//ui/base/idle",
++      "//ui/color",
++      "//ui/display",
++      "//ui/gfx",
++      "//ui/message_center/public/cpp",
++      "//ui/views",
++      "//url",
++    ]
++    if (is_linux) {
++      # Sumo in the tray: whether this desktop shows one.
++      sources += [ "sumo_link/sumo_tray_host_linux.cc" ]
++      deps += [
++        "//components/dbus",
++        "//ui/base:ozone_buildflags",
++        "//ui/ozone",
++      ]
++      if (ozone_platform_x11) {
++        deps += [ "//ui/gfx/x" ]
++      }
++    }
++    if (is_win) {
++      # Sumo in the tray: the app icon at the tray's size.
++      deps += [ "//chrome/browser/win" ]
++
++      # Sumo notifications: the notification sound, the full-screen check.
++      libs = [
++        "dwmapi.lib",
++        "winmm.lib",
++      ]
++    }
++  }
++
+   source_set("browser_actions") {
+     public = [ "browser_actions.h" ]
+     public_deps = [
+@@ -281,6 +382,8 @@ if (!is_android) {
+     sources = [ "browser_actions.cc" ]
+     public_deps = [ "//base" ]
+     deps = [
++      "//chrome/browser/sumo_tor",
++      ":sumo_ui",
+       ":accelerator_table",
+       ":browser_actions",
+       ":browser_command_controller",
+@@ -296,6 +399,8 @@ if (!is_android) {
+       "//build:branding_buildflags",
+       "//chrome/app:command_ids",
+       "//chrome/app/vector_icons",
++      "//chrome/browser/sumo/core",
++      "//chrome/browser/sumo/core:product",
+       "//chrome/browser/ai",
+       "//chrome/browser/browsing_data",
+       "//chrome/browser/contextual_cueing",
+@@ -310,6 +415,7 @@ if (!is_android) {
+       "//chrome/browser/history_clusters",
+       "//chrome/browser/indigo",
+       "//chrome/browser/indigo/resources:indigo_strings",
++      "//chrome/browser/infobars",
+       "//chrome/browser/media/router:media_router_feature",
+       "//chrome/browser/multistep_filter/ui",
+       "//chrome/browser/prefs",
+@@ -389,6 +495,10 @@ if (!is_android) {
+     if (enable_extensions) {
+       deps += [ "//chrome/browser/ui/extensions" ]
+     }
++    if (enable_extensions_core) {
++      # Sumo Assistant actions call SidePanelService and ExtensionTabUtil.
++      deps += [ "//chrome/browser/extensions" ]
++    }
+     if (is_mac) {
+       deps += [
+         ":browser_commands_mac",
+@@ -1045,6 +1155,7 @@ source_set("accelerator_table") {
+   sources = [ "accelerator_table.cc" ]
+   public_deps = [ "//ui/actions:actions_headers" ]
+   deps = [
++    "//chrome/browser:browser_features",
+     "//build:branding_buildflags",
+     "//chrome/app:command_ids",
+     "//chrome/browser/ui/actions:command_id_to_action_id",

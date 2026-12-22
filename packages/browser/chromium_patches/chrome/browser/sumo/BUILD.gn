@@ -1,0 +1,34 @@
+diff --git a/chrome/browser/sumo/BUILD.gn b/chrome/browser/sumo/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..4766083b0baf6a2ba996349598c52b3afc0503cf
+--- /dev/null
++++ b/chrome/browser/sumo/BUILD.gn
+@@ -0,0 +1,28 @@
++# Copyright 2024 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# Master BUILD file for Sumo components.
++# This groups together all Sumo-related code that lives under
++# chrome/browser/sumo/.
++
++group("sumo") {
++  deps = [
++    "//chrome/browser/sumo/core",
++    "//chrome/browser/sumo/core:product",
++    "//chrome/browser/sumo/customization:command_line_prefs",
++    "//chrome/browser/sumo/customization:prefs",
++  ]
++  if (!is_android) {
++    deps += [
++      "//chrome/browser/sumo/onboarding",
++      "//chrome/browser/sumo/server",
++    ]
++  }
++}
++
++# Bundled extensions are copied separately to ensure they're available
++# in the output directory at runtime.
++group("sumo_bundled_extensions") {
++  deps = [ "//chrome/browser/sumo/bundled_extensions" ]
++}

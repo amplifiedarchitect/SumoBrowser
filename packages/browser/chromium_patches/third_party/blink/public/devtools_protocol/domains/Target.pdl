@@ -1,0 +1,17 @@
+diff --git a/third_party/blink/public/devtools_protocol/domains/Target.pdl b/third_party/blink/public/devtools_protocol/domains/Target.pdl
+index 32a8ca872e7a1714b51fa8dc2a24a19acbda322b..4ebd87f51a9e03607d8d30fac4f18fdc661a2bdc 100644
+--- a/third_party/blink/public/devtools_protocol/domains/Target.pdl
++++ b/third_party/blink/public/devtools_protocol/domains/Target.pdl
+@@ -45,6 +45,12 @@ domain Target
+       # Embedder-specific target metadata. This is only set for targets of
+       # type "tab".
+       experimental optional object embedderData
++      # Session-scoped tab id for targets associated with a browser tab.
++      # Present for page and frame targets; absent for workers, browser, etc.
++      experimental optional Browser.TabID tabId
++      # Browser window id containing the tab. Present when tabId is present
++      # and the tab is in a window.
++      experimental optional Browser.WindowID windowId
+ 
+   # A filter used by target query/discovery/auto-attach operations.
+   experimental type FilterEntry extends object

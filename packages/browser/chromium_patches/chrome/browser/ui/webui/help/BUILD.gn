@@ -1,0 +1,54 @@
+diff --git a/chrome/browser/ui/webui/help/BUILD.gn b/chrome/browser/ui/webui/help/BUILD.gn
+index 5cc560e0f352128076d80bcbed7760097b024c8e..39d8ba923a32aeae76de3fd08a44240c24b16cd1 100644
+--- a/chrome/browser/ui/webui/help/BUILD.gn
++++ b/chrome/browser/ui/webui/help/BUILD.gn
+@@ -2,12 +2,16 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//chrome/browser/sparkle_buildflags.gni")
+ import("//chrome/common/features.gni")
+ 
+ source_set("help") {
+   public = [ "version_updater.h" ]
+   public_deps = [ "//base" ]
+-  deps = [ "//chrome/browser/upgrade_detector" ]
++  deps = [
++    "//chrome/browser:buildflags",
++    "//chrome/browser/upgrade_detector",
++  ]
+ 
+   if (is_chromeos) {
+     sources = [
+@@ -41,11 +45,17 @@ source_set("help") {
+   }
+ 
+   if (is_mac) {
+-    sources = [ "version_updater_mac.mm" ]
++    sources = [
++      "sparkle_version_updater_mac.h",
++      "sparkle_version_updater_mac.mm",
++      "version_updater_mac.mm",
++    ]
+     deps += [
+       "//base:i18n",
+       "//chrome/app:branded_strings",
+       "//chrome/app:generated_resources_grit",
++      "//chrome/browser:buildflags",
++      "//chrome/browser/mac:sparkle_glue_headers",
+       "//chrome/browser/updater",
+       "//chrome/updater:browser_sources",
+       "//ui/base",
+@@ -68,6 +78,12 @@ source_set("help") {
+       ]
+     } else {
+       sources = [ "version_updater_basic.cc" ]
++      if (enable_sumo_updater) {
++        sources += [
++          "sumo_version_updater_win.cc",
++          "sumo_version_updater_win.h",
++        ]
++      }
+     }
+   }
+ 

@@ -1,0 +1,110 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sumo Tor windows: tor.exe launcher, the Tor profile and its fixed proxy. The
+# window and menu parts are in //chrome/browser/ui (ui/sumo_tor).
+
+# tor, its geoip files and license texts from the Tor Project
+# (sumo/scripts/fetch-tor.sh, signature checked; prep copies the target OS's
+# files to bin/), staged in <out>/SumoTor next to sumo.exe / sumo. On Linux the
+# bundle's libraries go beside tor (the launcher points LD_LIBRARY_PATH there).
+# lyrebird is the bundle's bridge helper (obfs4, snowflake, webtunnel) and
+# pt_config.json holds the built-in bridges (Settings: "Use bridges").
+_tor_files = [
+  "bin/LICENSE-libevent.txt",
+  "bin/LICENSE-lyrebird.txt",
+  "bin/LICENSE-openssl.txt",
+  "bin/LICENSE-tor.txt",
+  "bin/SUMO_TOR_VERSION",
+  "bin/geoip",
+  "bin/geoip6",
+  "bin/pt_config.json",
+]
+
+copy("tor_binary") {
+  sources = _tor_files
+  if (is_win) {
+    sources += [
+      "bin/LICENSE-zlib.txt",
+      "bin/lyrebird.exe",
+      "bin/tor.exe",
+    ]
+  } else {
+    sources += [
+      "bin/libcrypto.so.3",
+      "bin/libevent-2.1.so.7",
+      "bin/libssl.so.3",
+      "bin/lyrebird",
+      "bin/tor",
+    ]
+  }
+  outputs = [ "$root_out_dir/SumoTor/{{source_file_part}}" ]
+}
+
+# macOS: the same folder inside the framework's Resources (base::DIR_ASSETS on
+# Mac); the framework bundle collects it through sumo_tor's deps. tor loads
+# libevent from @executable_path. bos_build/steps/sign/macos.py signs tor,
+# lyrebird and the dylib there.
+if (is_mac) {
+  bundle_data("tor_bundle_data") {
+    sources = _tor_files + [
+                "bin/libevent-2.1.7.dylib",
+                "bin/lyrebird",
+                "bin/tor",
+              ]
+    outputs = [ "{{bundle_resources_dir}}/SumoTor/{{source_file_part}}" ]
+  }
+}
+
+# Bridges: their Local State prefs (registered by chrome/browser/prefs) and
+# tor's arguments for them.
+source_set("bridges") {
+  sources = [
+    "sumo_tor_bridges.cc",
+    "sumo_tor_bridges.h",
+  ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}
+
+source_set("sumo_tor") {
+  sources = [
+    "sumo_tor_launcher.cc",
+    "sumo_tor_launcher.h",
+    "sumo_tor_profile.cc",
+    "sumo_tor_profile.h",
+  ]
+  if (is_win || is_linux) {
+    data_deps = [ ":tor_binary" ]
+  }
+  public_deps = [ ":bridges" ]
+  if (is_mac) {
+    public_deps += [ ":tor_bundle_data" ]
+  }
+  deps = [
+    "//base",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common:constants",
+    "//components/prefs",
+    "//components/safe_browsing/core/common:safe_browsing_prefs",
+    "//net",
+    "//third_party/blink/public/common",
+  ]
+}
+
+# A Tor window's new tab page (chrome://newtab, NTPResourceCache and NewTabUI).
+source_set("new_tab_page") {
+  sources = [
+    "sumo_tor_new_tab_page.cc",
+    "sumo_tor_new_tab_page.h",
+  ]
+  deps = [
+    ":sumo_tor",
+    "//base",
+    "//chrome/browser:browser_process",
+    "//content/public/browser",
+  ]
+}

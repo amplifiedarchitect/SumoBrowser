@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/themes/BUILD.gn b/chrome/browser/themes/BUILD.gn
+index d624c8cb47f35774afff7974f1c4759e4c699be0..d5c04e9881c3992235f396ca1488b6b2274d5502 100644
+--- a/chrome/browser/themes/BUILD.gn
++++ b/chrome/browser/themes/BUILD.gn
+@@ -29,6 +29,7 @@ source_set("themes") {
+   ]
+   deps = [
+     "//chrome/browser:browser_process",
++    "//chrome/browser/sumo/core:prefs",
+     "//chrome/browser/infobars",
+     "//chrome/browser/new_tab_page/chrome_colors",
+     "//chrome/browser/search/background",

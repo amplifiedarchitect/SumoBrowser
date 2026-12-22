@@ -1,0 +1,50 @@
+diff --git a/chrome/installer/mini_installer/chrome.release b/chrome/installer/mini_installer/chrome.release
+index 33e8546206ba676150dd5d8c7bf57d3b5e2f36e1..b7bd0e9b2072479c1946b0e5ee4a1c8774cf0118 100644
+--- a/chrome/installer/mini_installer/chrome.release
++++ b/chrome/installer/mini_installer/chrome.release
+@@ -6,7 +6,7 @@
+ #
+ # Chrome Application dir entries, sorted alphabetically.
+ #
+-chrome.exe: %(ChromeDir)s\
++sumo.exe: %(ChromeDir)s\
+ chrome_proxy.exe: %(ChromeDir)s\
+ #
+ # Chrome version dir assembly manifest.
+@@ -39,8 +39,15 @@ vk_swiftshader_icd.json: %(VersionDir)s\
+ vulkan-1.dll: %(VersionDir)s\
+ v8_context_snapshot.bin: %(VersionDir)s\
+ #
++# Sumo Shields' lists, next to chrome.dll (DIR_ASSETS): what it blocks with until the first update.
++#
++sumo_filters.txt: %(VersionDir)s\
++sumo_resources.json: %(VersionDir)s\
++sumo_scriptlets.txt: %(VersionDir)s\
++#
+ # Sub directories living in the version dir
+ #
++sumo_extensions\*.*: %(VersionDir)s\sumo_extensions\
+ Extensions\*.*: %(VersionDir)s\Extensions\
+ locales\*.pak: %(VersionDir)s\Locales
+ 
+@@ -59,6 +66,20 @@ SmallLogo.png: %(VersionDir)s\VisualElements\
+ MEIPreload\manifest.json: %(VersionDir)s\MEIPreload\
+ MEIPreload\preloaded_data.pb: %(VersionDir)s\MEIPreload\
+ 
++#
++# Sumo Server
++#
++SumoServer\default\resources\*.*: %(VersionDir)s\SumoServer\default\resources\
++SumoServer\default\resources\bin\*.*: %(VersionDir)s\SumoServer\default\resources\bin\
++SumoServer\default\resources\db\migrations\*.*: %(VersionDir)s\SumoServer\default\resources\db\migrations\
++SumoServer\default\resources\db\migrations\meta\*.*: %(VersionDir)s\SumoServer\default\resources\db\migrations\meta\
++#
++# Sumo Tor and Sumo Link helpers, next to chrome.dll (DIR_ASSETS). "*", not "*.*":
++# tor's geoip files have no extension.
++#
++SumoTor\*: %(VersionDir)s\SumoTor\
++SumoLink\*: %(VersionDir)s\SumoLink\
++
+ #
+ # IWA Key Distribution
+ #

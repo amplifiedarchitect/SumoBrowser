@@ -1,0 +1,13 @@
+diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
+index 82b19e97e4cbc4ddbc1daa8b435445eacf087592..0fc3c8bbd38674d792eb92d21ff7c4f3924a2bac 100644
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -138,6 +138,8 @@ static_library("renderer") {
+     "//chrome/common/request_header_integrity:buildflags",
+     "//chrome/common/search:mojo_bindings",
+     "//chrome/renderer/actor",
++    "//chrome/renderer/sumo_privacy",
++    "//chrome/renderer/sumo_shields",
+     "//chrome/services/speech/buildflags",
+     "//components/actor/core:features",
+     "//components/actor/core:task_id",

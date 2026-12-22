@@ -1,0 +1,22 @@
+diff --git a/third_party/blink/public/devtools_protocol/browser_protocol.pdl b/third_party/blink/public/devtools_protocol/browser_protocol.pdl
+index 654548318335d4d8d9ed2709bdb451f95605e868..58f50039a37d19e55159e61ac3260c7b078e6939 100644
+--- a/third_party/blink/public/devtools_protocol/browser_protocol.pdl
++++ b/third_party/blink/public/devtools_protocol/browser_protocol.pdl
+@@ -13,6 +13,7 @@ include domains/Ads.pdl
+ include domains/Animation.pdl
+ include domains/Audits.pdl
+ include domains/Autofill.pdl
++include domains/Bookmarks.pdl
+ include domains/BackgroundService.pdl
+ include domains/BluetoothEmulation.pdl
+ include domains/Browser.pdl
+@@ -35,6 +36,9 @@ include domains/Fetch.pdl
+ include domains/FileSystem.pdl
+ include domains/FindInPage.pdl
+ include domains/HeadlessExperimental.pdl
++include domains/History.pdl
++include domains/Shields.pdl
++include domains/Tor.pdl
+ include domains/IO.pdl
+ include domains/IndexedDB.pdl
+ include domains/Input.pdl

@@ -1,0 +1,21 @@
+diff --git a/chrome/browser/profiles/BUILD.gn b/chrome/browser/profiles/BUILD.gn
+index 4b2bbf598df8bad3481b94d44081991ace5e9a7f..dcf01480981cb98bff06489da6d36e9102b27cf8 100644
+--- a/chrome/browser/profiles/BUILD.gn
++++ b/chrome/browser/profiles/BUILD.gn
+@@ -68,6 +68,7 @@ source_set("misc") {
+     ":profile",
+     ":profile_downloader",
+     ":profile_manager",
++    "//chrome/browser/sumo_tor",  # Sumo: off_the_record_profile_impl.cc
+     ":profile_util",
+     "//base",
+     "//chrome/app:branded_strings",
+@@ -747,6 +748,8 @@ source_set("profiles_extra_parts_impl") {
+   deps = [
+     ":misc",
+     ":profile_manager",
++    "//chrome/browser/sumo_shields",  # Sumo
++    "//chrome/browser/sumo_sync",  # Sumo
+     ":profile_util",
+     ":profiles_extra_parts",
+     ":renderer_updater",

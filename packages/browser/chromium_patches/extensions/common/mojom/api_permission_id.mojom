@@ -1,0 +1,12 @@
+diff --git a/extensions/common/mojom/api_permission_id.mojom b/extensions/common/mojom/api_permission_id.mojom
+index 6552fb883448e9daeae38b046fc4e6c8c4cfdd4e..a408a6f99e0f6ff350aa722d7b81fa573a8cc0fb 100644
+--- a/extensions/common/mojom/api_permission_id.mojom
++++ b/extensions/common/mojom/api_permission_id.mojom
+@@ -300,6 +300,7 @@ enum APIPermissionID {
+   kPublicSuffix = 273,
+   kEnterpriseWebrtc = 274,
+   kMimeTypesHandlerPdf = 275,
++  kSumo = 275,
+ 
+   // Add new entries at the end of the enum and be sure to update the
+   // "ExtensionPermission3" enum in

@@ -1,0 +1,47 @@
+diff --git a/chrome/browser/devtools/inspector_protocol_config.json b/chrome/browser/devtools/inspector_protocol_config.json
+index f0ad748cf549c46b62ebbec1fec852d32aec08b4..081de191d2bfdefdb0a040b4ee3b20053860721f 100644
+--- a/chrome/browser/devtools/inspector_protocol_config.json
++++ b/chrome/browser/devtools/inspector_protocol_config.json
+@@ -18,9 +18,32 @@
+             },
+             {
+                 "domain": "Browser",
+-                "include": [ "getWindowForTarget", "getWindowBounds", "setWindowBounds", "setContentsSize", "close", "setDockTile", "executeBrowserCommand"],
++                "include": [ "getWindowForTarget", "getTabForTarget", "getTargetForTab", "getWindowBounds", "setWindowBounds", "setContentsSize", "close", "setDockTile", "executeBrowserCommand", "getProfiles", "loadProfile", "getWindows", "getActiveWindow", "createWindow", "closeWindow", "activateWindow", "setWindowVisibility", "getTabs", "getActiveTab", "getTabInfo", "createTab", "closeTab", "activateTab", "moveTab", "duplicateTab", "pinTab", "unpinTab", "showTab", "setAgentRunTabs", "getTabGroups", "createTabGroup", "updateTabGroup", "closeTabGroup", "addTabsToGroup", "removeTabsFromGroup", "moveTabGroup" ],
++                "include_events": [],
++                "async": [ "loadProfile" ]
++            },
++            {
++                "domain": "Bookmarks",
++                "include": ["getBookmarks", "searchBookmarks", "createBookmark", "updateBookmark", "moveBookmark", "removeBookmark"],
++                "include_events": []
++            },
++            {
++                "domain": "History",
++                "include": ["search", "getRecent", "deleteUrl", "deleteRange"],
++                "include_events": [],
++                "async": ["search", "getRecent", "deleteUrl", "deleteRange"]
++            },
++            {
++                "domain": "Shields",
++                "include": ["getStatus", "setSiteEnabled", "setSiteProtection"],
+                 "include_events": []
+             },
++            {
++                "domain": "Tor",
++                "include": ["getStatus", "openWindow", "newCircuitForSite", "getOnionLocation", "openOnionLocation"],
++                "include_events": [],
++                "async": ["openWindow", "newCircuitForSite", "openOnionLocation"]
++            },
+             {
+                 "domain": "Target",
+                 "include": [ "setRemoteLocations", "createTarget" ],
+@@ -59,7 +82,7 @@
+             },
+             {
+                 "domain": "Autofill",
+-                "async": [ "setAddresses", "trigger" ]
++                "async": [ "setAddresses", "trigger", "listCredentials", "addCredential", "fillCredential" ]
+             },
+             {
+                 "domain": "PWA",

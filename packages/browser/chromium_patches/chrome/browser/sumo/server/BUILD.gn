@@ -1,0 +1,307 @@
+diff --git a/chrome/browser/sumo/server/BUILD.gn b/chrome/browser/sumo/server/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..e39a9408288366b7f3cd2692731cd47cfac693ee
+--- /dev/null
++++ b/chrome/browser/sumo/server/BUILD.gn
+@@ -0,0 +1,301 @@
++# Copyright 2024 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//build/config/chrome_build.gni")
++import("//testing/test.gni")
++
++_sumo_server_resources = "//chrome/browser/sumo/server/resources"
++
++_sumo_server_binary_name = "sumo_server"
++
++if (is_win) {
++  _sumo_server_binary_name += ".exe"
++}
++
++action("validate_sumo_server_resources") {
++  script = "validate_resources.py"
++  args = [ "bin/${_sumo_server_binary_name}" ]
++  inputs = [ "${_sumo_server_resources}/bin/${_sumo_server_binary_name}" ]
++  outputs = [ "$target_gen_dir/sumo_server_resources_validated" ]
++}
++
++# The updater's rules: the feed, the signature, which builds and browsers
++# update. On its own so its tests build as a small binary.
++source_set("update_policy") {
++  sources = [
++    "sumo_appcast_parser.cc",
++    "sumo_appcast_parser.h",
++    "sumo_server_update_policy.cc",
++    "sumo_server_update_policy.h",
++  ]
++
++  deps = [
++    "//base",
++    "//chrome/browser/sumo_update",
++    "//third_party/boringssl",
++    "//third_party/libxml:xml_reader",
++  ]
++
++  if (is_win) {
++    deps += [ "//chrome/browser/sumo_store" ]
++  }
++}
++
++source_set("update_policy_unit_tests") {
++  testonly = true
++  sources = [
++    "sumo_appcast_parser_unittest.cc",
++    "sumo_server_update_policy_unittest.cc",
++  ]
++
++  deps = [
++    ":update_policy",
++    "//base",
++    "//base/test:test_support",
++    "//chrome/browser/sumo_update",
++    "//testing/gtest",
++    "//third_party/boringssl",
++  ]
++}
++
++source_set("server") {
++  sources = [
++    "health_checker.h",
++    "health_checker_impl.cc",
++    "health_checker_impl.h",
++    "process_controller.h",
++    "process_controller_impl.cc",
++    "process_controller_impl.h",
++    "server_process_launcher.h",
++    "server_state_store.h",
++    "server_state_store_impl.cc",
++    "server_state_store_impl.h",
++    "server_updater.h",
++    "sumo_server_config.cc",
++    "sumo_server_config.h",
++    "sumo_server_constants.h",
++    "sumo_database_key.cc",
++    "sumo_database_key.h",
++    "sumo_server_manager.cc",
++    "sumo_server_manager.h",
++    "sumo_server_prefs.cc",
++    "sumo_server_prefs.h",
++    "sumo_server_updater.cc",
++    "sumo_server_updater.h",
++    "sumo_server_utils.cc",
++    "sumo_server_utils.h",
++  ]
++
++  if (is_win) {
++    sources += [ "server_process_launcher_win.cc" ]
++  } else {
++    sources += [ "server_process_launcher.cc" ]
++  }
++
++  public_deps = [
++    ":port_finder",
++    ":proxy",
++    ":update_policy",
++  ]
++
++  deps = [
++    "//base",
++    "//base/version_info",
++    "//chrome/browser:browser_features",
++    "//chrome/browser:browser_process",
++    "//chrome/browser/net",
++    "//chrome/browser/sumo/core",
++    "//chrome/browser/sumo/core:product",
++    "//chrome/browser/sumo_update",
++    "//chrome/common",
++    "//components/os_crypt/async/browser",
++    "//components/os_crypt/async/common",
++    "//components/prefs",
++    "//content/public/browser",
++    "//crypto",
++    "//net",
++    "//services/network/public/cpp",
++    "//services/network/public/mojom",
++    "//third_party/zlib/google:zip",
++  ]
++}
++
++# The check for a free port, on this computer only. On its own so its tests
++# build as a small binary.
++source_set("port_finder") {
++  sources = [
++    "sumo_port_finder.cc",
++    "sumo_port_finder.h",
++  ]
++
++  deps = [
++    "//base",
++    "//net",
++  ]
++
++  if (is_win) {
++    libs = [ "iphlpapi.lib" ]
++  }
++}
++
++source_set("port_finder_unit_tests") {
++  testonly = true
++  sources = [ "sumo_port_finder_unittest.cc" ]
++
++  deps = [
++    ":port_finder",
++    "//net",
++    "//testing/gtest",
++  ]
++}
++
++# The MCP port: 127.0.0.1 only, the MCP key on every request (release-plan
++# §1 "Ports and keys"). On its own so its tests build as a small binary.
++source_set("proxy") {
++  sources = [
++    "sumo_server_proxy.cc",
++    "sumo_server_proxy.h",
++  ]
++
++  deps = [
++    "//base",
++    "//crypto",
++    "//net",
++  ]
++}
++
++source_set("proxy_unit_tests") {
++  testonly = true
++  sources = [ "sumo_server_proxy_unittest.cc" ]
++
++  deps = [
++    ":proxy",
++    "//base",
++    "//base/test:test_support",
++    "//net",
++    "//net:test_support",
++    "//testing/gmock",
++    "//testing/gtest",
++  ]
++}
++
++# The MCP port's, the launch keys' and the updater's tests as a small binary of
++# their own (unit_tests is far too big to build for them):
++# out/<dir>/sumo_ports_unittests.exe.
++source_set("database_key_unit_tests") {
++  testonly = true
++  sources = [
++    "sumo_database_key.cc",
++    "sumo_database_key.h",
++    "sumo_database_key_unittest.cc",
++  ]
++
++  deps = [
++    "//base",
++    "//components/os_crypt/async/browser:test_support",
++    "//components/os_crypt/async/common",
++    "//testing/gtest",
++  ]
++}
++
++test("sumo_ports_unittests") {
++  deps = [
++    ":database_key_unit_tests",
++    ":port_finder_unit_tests",
++    ":proxy_unit_tests",
++    ":update_policy_unit_tests",
++    "//base/test:run_all_unittests",
++    "//chrome/browser/sumo/core:launch_keys_unit_tests",
++  ]
++  if (is_win) {
++    deps += [ "//chrome/browser/sumo_update:browser_update_policy_unit_tests" ]
++  }
++}
++
++source_set("test_support") {
++  testonly = true
++  sources = [
++    "test/mock_health_checker.h",
++    "test/mock_implementations.cc",
++    "test/mock_process_controller.h",
++    "test/mock_server_state_store.h",
++    "test/mock_server_updater.h",
++  ]
++
++  deps = [
++    ":server",
++    "//base",
++    "//testing/gmock",
++  ]
++}
++
++source_set("unit_tests") {
++  testonly = true
++  sources = [
++    "server_process_launcher_unittest.cc",
++    "sumo_server_config_unittest.cc",
++    "sumo_server_manager_unittest.cc",
++    "sumo_server_utils_unittest.cc",
++  ]
++
++  deps = [
++    ":port_finder_unit_tests",
++    ":proxy_unit_tests",
++    ":server",
++    ":test_support",
++    ":update_policy_unit_tests",
++    "//base",
++    "//base/test:test_support",
++    "//chrome/browser/sumo/core",
++    "//chrome/browser/sumo_update",
++    "//components/prefs:test_support",
++    "//content/public/common",
++    "//net",
++    "//net:test_support",
++    "//testing/gmock",
++    "//testing/gtest",
++  ]
++}
++
++if (is_mac) {
++  import("//build/config/apple/symbols.gni")
++  import("//build/config/mac/mac_sdk.gni")
++
++  bundle_data("sumo_server_resources_bundle") {
++    sources = [ _sumo_server_resources ]
++    outputs =
++        [ "{{bundle_resources_dir}}/SumoServer/default/{{source_file_part}}" ]
++  }
++} else {
++  # Not a copy(): given a directory, it misses a changed file inside.
++  action("sumo_server_resources_copy") {
++    script = "stage_resources.py"
++    inputs = [ "$_sumo_server_resources/bin/$_sumo_server_binary_name" ]
++    outputs = [
++      "$target_gen_dir/sumo_server_resources.stamp",
++
++      # Named so `ninja -t cleandead` does not take the folder for a leftover.
++      "$root_out_dir/SumoServer/default/resources",
++    ]
++    depfile = "$target_gen_dir/sumo_server_resources.d"
++    args = [
++      "--source",
++      rebase_path(_sumo_server_resources, root_build_dir),
++      "--dest",
++      "SumoServer/default/resources",
++      "--stamp",
++      rebase_path(outputs[0], root_build_dir),
++      "--depfile",
++      rebase_path(depfile, root_build_dir),
++    ]
++  }
++}
++
++group("sumo_server_resources") {
++  if (is_mac) {
++    deps = [ ":sumo_server_resources_bundle" ]
++  } else {
++    deps = [ ":sumo_server_resources_copy" ]
++  }
++}

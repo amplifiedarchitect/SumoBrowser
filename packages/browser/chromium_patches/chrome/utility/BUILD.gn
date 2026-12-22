@@ -1,0 +1,20 @@
+diff --git a/chrome/utility/BUILD.gn b/chrome/utility/BUILD.gn
+index d319142b7044a3b9185ae14224aa57dbcf4614cb..127fa076fc6b64bd9445219b0091507ae8e0c2d5 100644
+--- a/chrome/utility/BUILD.gn
++++ b/chrome/utility/BUILD.gn
+@@ -110,6 +110,7 @@ static_library("utility") {
+         "importer/firefox_importer.cc",
+         "importer/firefox_importer.h",
+       ]
++      deps += [ "//chrome/utility/importer/sumo" ]
+     }
+     if (is_mac) {
+       sources += [
+@@ -292,6 +293,7 @@ if (!is_android) {
+     }
+ 
+     deps = [
++      "//chrome/utility/importer/sumo",
+       ":utility",
+       "//base",
+       "//base/test:test_support",

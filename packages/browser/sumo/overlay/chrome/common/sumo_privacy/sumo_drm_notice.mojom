@@ -1,0 +1,13 @@
+// Copyright 2026 Amplified Architect
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+module sumo_privacy.mojom;
+
+// Renderer -> browser, per frame. Sent once, when a page starts using encrypted
+// media (navigator.requestMediaKeySystemAccess and friends) and the browser
+// reported no Widevine CDM: Sumo downloads Widevine only through the Google
+// component updates switch, which is off by default. The browser shows a notice
+// in that tab (if the switch is still off) that opens the setting.
+interface SumoDrmNotice {
+  WidevineUnavailable();
+};

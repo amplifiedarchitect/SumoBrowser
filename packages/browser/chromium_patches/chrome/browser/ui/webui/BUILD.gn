@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/webui/BUILD.gn b/chrome/browser/ui/webui/BUILD.gn
+index 18acd1f5e577f151c167e20f968e49c72de33cbd..b039426dbf04f128f08bb4841a717ee8d972910b 100644
+--- a/chrome/browser/ui/webui/BUILD.gn
++++ b/chrome/browser/ui/webui/BUILD.gn
+@@ -118,6 +118,8 @@ source_set("configs") {
+ 
+   if (!is_android) {
+     deps += [
++      "//chrome/browser/sumo/onboarding",
++      "//chrome/browser/sumo_whats_new:ui",
+       "//chrome/browser/actor/ui:actor_overlay_web_view",
+       "//chrome/browser/contextual_cueing/internals",
+       "//chrome/browser/glic/selection",

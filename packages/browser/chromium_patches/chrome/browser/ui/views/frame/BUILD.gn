@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index c5d86ed07676b4a91959662c14c6c4ce0cf7cc82..7dedd14a58fa09644e91bfe269ad08f013c7a0fc 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -3383,6 +3383,7 @@ source_set("browser_widget_impl") {
+   sources = [ "browser_widget.cc" ]
+   public_deps = [ ":browser_widget" ]
+   deps = [
++    "//chrome/browser/sumo_tor",
+     ":browser_frame_view",
+     ":browser_native_widget",
+     ":browser_native_widget_factory",

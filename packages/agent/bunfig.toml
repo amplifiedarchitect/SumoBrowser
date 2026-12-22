@@ -1,0 +1,28 @@
+# Bun configuration
+
+[test]
+# The 30 s per-test timeout (Sumo cold start 10-15 s, slow integration tests, browser automation overhead) is NOT set
+# here: bun 1.3 ignores a `timeout` key in bunfig.toml (it never applied; tests got bun's 5 s). Every test runner
+# passes --timeout=30000 instead: apps/server/tests/__helpers__/run-test-group.ts, scripts/run-bun-test.ts and
+# packages/diagnostics' "test" script.
+
+# Run tests serially to avoid port conflicts and race conditions
+# (Note: Tests already use mutex for browser access)
+# preload = []
+
+[install]
+linker = "isolated"
+
+# Keep dependencies materialized inside this project rather than symlinked into
+# bun's shared global store. The store layout does not work for this package, and
+# it can be switched on in a user-level bunfig, so pin it off here to make a local
+# install independent of each developer's machine configuration.
+globalStore = false
+
+# Do not install dependency versions published less than 3 days ago: a brand
+# new release has not had time to be flagged if it is malicious or broken.
+# Applies to fresh resolutions (bun add / non-frozen bun install). CI runs
+# --frozen-lockfile, which validates the committed lock and is unaffected.
+# Packages that must track latest are excluded per developer in the user-level
+# bunfig, not here.
+minimumReleaseAge = 259200 # 3 days in seconds

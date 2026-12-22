@@ -1,0 +1,30 @@
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+index a3f355e8e394a4082f818fa8716d1c32211b19af..f6625aa5c909e946fe64a6690931f2501829f50b 100644
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -134,6 +134,7 @@ source_set("impl") {
+   ]
+   deps = [
+     ":startup",
++    "//chrome/browser/sumo_whats_new",
+     "//base",
+     "//cc/base",
+     "//chrome/app:branded_strings",
+@@ -142,6 +143,9 @@ source_set("impl") {
+     "//chrome/browser:browser_process",
+     "//chrome/browser:defaults",
+     "//chrome/browser/actor",
++    # startup_browser_creator.cc owns the Sumo first-run decisions here.
++    "//chrome/browser/sumo/core",
++    "//chrome/browser/sumo/core:product",
+     "//chrome/browser/devtools",
+     "//chrome/browser/first_run",
+     "//chrome/browser/headless",
+@@ -218,6 +222,7 @@ source_set("impl") {
+     ]
+     deps += [
+       ":startup_tab",
++      "//chrome/browser/sumo/onboarding",
+       "//apps",
+       "//base:i18n",
+       "//build:branding_buildflags",

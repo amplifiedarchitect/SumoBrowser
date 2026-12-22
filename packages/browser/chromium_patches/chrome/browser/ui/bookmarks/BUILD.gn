@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/ui/bookmarks/BUILD.gn b/chrome/browser/ui/bookmarks/BUILD.gn
+index b830ac52d59ad9c4e6427163d1334226640081b3..695ca36b575c048a4fb35ff912715719216ff418 100644
+--- a/chrome/browser/ui/bookmarks/BUILD.gn
++++ b/chrome/browser/ui/bookmarks/BUILD.gn
+@@ -73,6 +73,7 @@ source_set("impl") {
+     "//chrome/browser:primitives",
+     "//chrome/browser/bookmarks",
+     "//chrome/browser/enterprise/isolated_mode",
++    "//chrome/browser/sumo/core:prefs",
+     "//chrome/browser/page_load_metrics",
+     "//chrome/browser/prefs",
+     "//chrome/browser/profiles:profile",

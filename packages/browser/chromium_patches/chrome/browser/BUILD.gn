@@ -1,0 +1,101 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index b2a20a729e8ccc1cb85e9fa0391d15e8dc605d47..8acfd960c648d044e8739bb154774247b800f25b 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -13,6 +13,7 @@ import("//build/config/python.gni")
+ import("//build/config/ui.gni")
+ import("//chrome/browser/buildflags.gni")
+ import("//chrome/browser/downgrade/buildflags.gni")
++import("//chrome/browser/sparkle_buildflags.gni")
+ import("//chrome/common/features.gni")
+ import("//chrome/common/request_header_integrity/buildflags.gni")
+ import("//chrome/services/speech/buildflags/buildflags.gni")
+@@ -93,6 +94,8 @@ if (is_win) {
+ buildflag_header("buildflags") {
+   header = "buildflags.h"
+   flags = [
++    "ENABLE_SPARKLE=$enable_sparkle",
++    "ENABLE_SUMO_UPDATER=$enable_sumo_updater",
+     "ENABLE_UPDATER=$enable_updater",
+     "ENABLE_UPDATE_NOTIFICATIONS=$enable_update_notifications",
+     "USE_MINIKIN_HYPHENATION=$use_minikin_hyphenation",
+@@ -1104,6 +1107,13 @@ source_set("core") {
+     "//chrome/browser/battery",
+     "//chrome/browser/bluetooth",
+     "//chrome/browser/browser_actuator/internals",
++    # These sources include Sumo headers directly; the aggregate browser
++    # target's private deps do not provide include access to the split core.
++    "//chrome/browser/sumo/core",
++    "//chrome/browser/sumo_link",
++    "//chrome/browser/sumo_privacy",
++    "//chrome/browser/sumo_shields",
++    "//chrome/browser/sumo_sync",
+     "//chrome/browser/browsing_data",
+     "//chrome/browser/browsing_data:constants",
+     "//chrome/browser/btm",
+@@ -1558,6 +1568,14 @@ source_set("core") {
+       ]
+     }
+   } else {
++    # Sumo's desktop parts: the first-run onboarding (imports from other
++    # browsers), the agent server sidecar, and the Tor windows, close question
++    # and notifications (//chrome/browser/ui:sumo_ui).
++    deps += [
++      "//chrome/browser/sumo/onboarding",
++      "//chrome/browser/sumo/server",
++      "//chrome/browser/ui:sumo_ui",
++    ]
+     public_deps = [
+       "//chrome/browser/ui/omnibox/omnibox_everywhere:impl",
+       "//chrome/browser/ui/webui/omnibox_everywhere",
+@@ -1898,6 +1916,29 @@ source_set("core") {
+     ]
+   }
+ 
++  if (is_mac && enable_sparkle) {
++    sources += [ "mac/sparkle_glue.mm" ]
++    deps += [
++      "//chrome/browser/mac:sparkle_glue_headers",
++      "//chrome/browser/sumo_update",
++    ]
++
++    # Headers config for compilation (linking handled by chrome_framework)
++    public_configs = [ "//third_party/sparkle:sparkle_link_framework" ]
++  }
++
++  if (is_win && enable_sumo_updater) {
++    sources += [
++      "sumo_update/browser_updater.cc",
++      "sumo_update/browser_updater.h",
++    ]
++    deps += [
++      "//chrome/browser/sumo_store",
++      "//chrome/browser/sumo_update",
++      "//chrome/browser/sumo_update:browser_update_policy",
++    ]
++  }
++
+   if (!is_win && !is_android) {
+     sources += [
+       "certificate_viewer_stub.cc",
+@@ -2344,6 +2385,7 @@ source_set("browser") {
+     "//chrome/browser/breadcrumbs",
+     "//chrome/browser/browser_actuator",
+     "//chrome/browser/browser_actuator/internals",
++    "//chrome/browser/sumo",
+     "//chrome/browser/browsing_data:impl",
+     "//chrome/browser/btm",
+     "//chrome/browser/btm:impl",
+@@ -4677,6 +4719,12 @@ source_set("browser") {
+     public_deps += [ "//chrome/browser/signin:bound_session_credentials_proto" ]
+   }
+ 
++  # Sumo: Tor windows, the close question and Sumo notifications
++  # (//chrome/browser/ui:sumo_ui).
++  if (!is_android) {
++    deps += [ "//chrome/browser/ui:sumo_ui" ]
++  }
++
+   # This target intentionally has no sources of its own; it only aggregates
+   # dependencies. Do NOT add sources here -- new code belongs in a dedicated,
+   # properly-scoped target. Kept last so an accidental `sources += [...]`

@@ -1,0 +1,29 @@
+diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
+index 3868c81ddb6935097ff47f663cfb9534fc4c3e48..0ae5e2b3a0cee0855868862f8a16877e262ff96b 100644
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -97,6 +97,12 @@ source_set("impl") {
+       "omnibox_popup_file_selector.cc",
+       "record_replay_page_action_controller.cc",
+       "selected_keyword_view.cc",
++      "sumo_shields_bubble_view.cc",
++      "sumo_shields_bubble_view.h",
++      "sumo_onion_location_button.cc",
++      "sumo_onion_location_button.h",
++      "sumo_shields_button.cc",
++      "sumo_shields_button.h",
+       "webui_content_setting_image_control.cc",
+       "webui_location_bar.cc",
+       "zoom_bubble_coordinator.cc",
+@@ -106,7 +112,11 @@ source_set("impl") {
+ 
+     deps += [
+       "//chrome/app:generated_resources",
++      "//chrome/app/theme:theme_resources",
+       "//chrome/app/vector_icons",
++      "//chrome/browser/sumo/core",
++      "//chrome/browser/sumo_shields",
++      "//chrome/browser/ui:sumo_ui",
+       "//chrome/browser:primitives",
+       "//chrome/browser/actor/ui",
+       "//chrome/browser/autocomplete",

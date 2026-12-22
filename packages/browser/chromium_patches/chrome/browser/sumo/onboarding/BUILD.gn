@@ -1,0 +1,71 @@
+diff --git a/chrome/browser/sumo/onboarding/BUILD.gn b/chrome/browser/sumo/onboarding/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..27aea09a51c78a65c9d97b15999baff5c19d6b5c
+--- /dev/null
++++ b/chrome/browser/sumo/onboarding/BUILD.gn
+@@ -0,0 +1,65 @@
++# Copyright 2026 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//tools/grit/grit_rule.gni")
++import("//ui/webui/resources/tools/generate_grd.gni")
++
++_sumo_onboarding_resource_files = [
++  "index.html",
++  "app.css",
++  "app.js",
++  "icon/16.png",
++  "icon/32.png",
++  "icon/48.png",
++  "icon/96.png",
++  "icon/128.png",
++  "icon/keychain-prompt.png",
++  "icon/hermes.png",
++]
++
++generate_grd("build_resources_grd") {
++  grd_prefix = "sumo_onboarding"
++  out_grd = "$target_gen_dir/resources.grd"
++  input_files = _sumo_onboarding_resource_files
++  input_files_base_dir = rebase_path("resources", "//")
++  ignore_missing_input_files = true
++}
++
++grit("resources") {
++  source = "$target_gen_dir/resources.grd"
++  deps = [ ":build_resources_grd" ]
++  outputs = [
++    "grit/sumo_onboarding_resources.h",
++    "grit/sumo_onboarding_resources_map.h",
++    "grit/sumo_onboarding_resources_map.cc",
++    "sumo_onboarding_resources.pak",
++  ]
++  output_dir = "$root_gen_dir/chrome"
++}
++
++source_set("onboarding") {
++  sources = [
++    "sumo_onboarding.cc",
++    "sumo_onboarding.h",
++    "sumo_onboarding_prefs.cc",
++    "sumo_onboarding_prefs.h",
++  ]
++
++  deps = [
++    ":resources",
++    "//base",
++    "//chrome/browser:browser_process",
++    "//chrome/browser/sumo/core:prefs",
++    "//chrome/browser/sumo/core:product",
++    "//chrome/browser/importer",
++    "//chrome/browser/importer:impl",
++    "//chrome/browser/profiles:profile",
++    "//chrome/common:constants",
++    "//components/prefs",
++    "//components/user_data_importer/common",
++    "//content/public/browser",
++    "//content/public/common",
++    "//ui/webui",
++  ]
++}

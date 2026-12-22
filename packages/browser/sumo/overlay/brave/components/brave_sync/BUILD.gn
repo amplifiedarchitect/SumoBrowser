@@ -1,0 +1,91 @@
+# Copyright (c) 2018 The Brave Authors. All rights reserved.
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+# You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Changed for Sumo (research/sync-port-manifest.md): no P3A, no Brave server
+# endpoint (Sumo syncs to sumo-link on this PC), no Android parts yet.
+
+static_library("crypto") {
+  sources = [
+    "crypto/crypto.cc",
+    "crypto/crypto.h",
+  ]
+  deps = [
+    "//base",
+    "//brave/third_party/bip39wally-core-native:bip39wally-core",
+    "//brave/vendor/bat-native-tweetnacl:tweetnacl",
+    "//crypto",
+    "//third_party/boringssl",
+  ]
+}
+
+source_set("features") {
+  sources = [
+    "features.cc",
+    "features.h",
+  ]
+  deps = [ "//base" ]
+}
+
+# Never given a network time tracker in Sumo, so it reads the local clock.
+static_library("network_time_helper") {
+  sources = [
+    "network_time_helper.cc",
+    "network_time_helper.h",
+  ]
+  deps = [
+    "//base",
+    "//components/network_time",
+  ]
+}
+
+source_set("prefs") {
+  sources = [
+    "brave_sync_prefs.cc",
+    "brave_sync_prefs.h",
+  ]
+  deps = [
+    "//base",
+    "//components/os_crypt/async/common",
+    "//components/prefs",
+  ]
+}
+
+source_set("time_limited_codes") {
+  sources = [
+    "qr_code_data.cc",
+    "qr_code_data.h",
+    "qr_code_validator.cc",
+    "qr_code_validator.h",
+    "time_limited_words.cc",
+    "time_limited_words.h",
+  ]
+  deps = [
+    ":crypto",
+    "//base",
+  ]
+}
+
+static_library("sync_service_impl_helper") {
+  sources = [
+    "sync_service_impl_helper.cc",
+    "sync_service_impl_helper.h",
+  ]
+  deps = [
+    "//base",
+    "//components/sync/service",
+    "//components/sync_device_info",
+  ]
+}
+
+group("brave_sync") {
+  deps = [
+    ":crypto",
+    ":features",
+    ":network_time_helper",
+    ":prefs",
+    ":time_limited_codes",
+    "//base",
+  ]
+}

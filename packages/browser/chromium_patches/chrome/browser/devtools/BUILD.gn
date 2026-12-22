@@ -1,0 +1,77 @@
+diff --git a/chrome/browser/devtools/BUILD.gn b/chrome/browser/devtools/BUILD.gn
+index 7457edde34651784643b65a4c084e9ed9f95a027..b99df515beee7974fea2451a69be5525ac8b65b5 100644
+--- a/chrome/browser/devtools/BUILD.gn
++++ b/chrome/browser/devtools/BUILD.gn
+@@ -40,6 +40,14 @@ if (enable_devtools_frontend) {
+     "protocol/emulation.h",
+     "protocol/page.cc",
+     "protocol/page.h",
++    "protocol/bookmarks.cc",
++    "protocol/bookmarks.h",
++    "protocol/history.cc",
++    "protocol/history.h",
++    "protocol/shields.cc",
++    "protocol/shields.h",
++    "protocol/tor.cc",
++    "protocol/tor.h",
+     "protocol/pwa.cc",
+     "protocol/pwa.h",
+     "protocol/security.cc",
+@@ -140,6 +148,8 @@ static_library("devtools") {
+   ]
+ 
+   deps = [
++    "//chrome/browser/password_manager",
++    "//components/device_reauth",
+     "//base",
+     "//chrome/browser:file_select_helper",
+     "//chrome/browser/infobars",
+@@ -478,10 +488,19 @@ static_library("devtools") {
+     deps += [
+       "//chrome/app:command_ids",
+       "//chrome/browser/badging",
++      "//chrome/browser/bookmarks",
++      # Keep Sumo CDP prefs independent of the browser aggregator.
++      "//chrome/browser/sumo/core:prefs",
++      "//chrome/browser/ui:sumo_ui",
+       "//chrome/browser/custom_handlers",
+       "//chrome/browser/origin_gating",
+       "//chrome/browser/private_verification_tokens",
+       "//chrome/browser/ui:browser_window_header",
++      "//chrome/browser/history",
++      "//chrome/browser/sumo_close_warning",
++      "//chrome/browser/sumo_privacy:automation_tab_limit",
++      "//chrome/browser/sumo_shields",
++      "//chrome/browser/sumo_tor",
+       "//chrome/browser/ui/media_router",
+       "//chrome/browser/ui/startup",
+       "//chrome/browser/ui/views/frame:contents_web_view",
+@@ -492,7 +511,11 @@ static_library("devtools") {
+       "//components/media_router/common/mojom:media_router",
+       "//components/origin_gating/core",
+       "//components/payments/content",
++      "//components/bookmarks/browser",
++      "//components/history/core/browser",
+       "//components/private_verification_tokens/common:private_verification_tokens_database",
++      "//components/query_parser",
++      "//components/tab_groups",
+       "//components/security_state/content",
+       "//components/subresource_filter/content/browser",
+       "//components/web_package",
+@@ -511,8 +534,16 @@ static_library("devtools") {
+       "devtools_navigation_gating_service_factory.h",
+       "devtools_navigation_throttle.cc",
+       "devtools_navigation_throttle.h",
++      "protocol/bookmarks_handler.cc",
++      "protocol/bookmarks_handler.h",
+       "protocol/browser_handler.cc",
+       "protocol/browser_handler.h",
++      "protocol/history_handler.cc",
++      "protocol/history_handler.h",
++      "protocol/shields_handler.cc",
++      "protocol/shields_handler.h",
++      "protocol/tor_handler.cc",
++      "protocol/tor_handler.h",
+       "protocol/cast_handler.cc",
+       "protocol/cast_handler.h",
+       "protocol/emulation_handler.cc",

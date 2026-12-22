@@ -1,0 +1,17 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The question before closing a window with several tabs: its setting, its test
+# switch and the guard that keeps a program's close from asking. The dialog is
+# in //chrome/browser/ui (sumo_close_warning/).
+source_set("sumo_close_warning") {
+  sources = [
+    "sumo_close_warning.cc",
+    "sumo_close_warning.h",
+  ]
+  deps = [
+    "//base",
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}

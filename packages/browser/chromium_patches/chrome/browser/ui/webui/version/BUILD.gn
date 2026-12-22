@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/ui/webui/version/BUILD.gn b/chrome/browser/ui/webui/version/BUILD.gn
+index fed01e41d5074aea05d0b7870f208635ec1a0246..45e2011302d827baa44bcc1b6f92242f6c3e21c8 100644
+--- a/chrome/browser/ui/webui/version/BUILD.gn
++++ b/chrome/browser/ui/webui/version/BUILD.gn
+@@ -20,6 +20,7 @@ source_set("version") {
+     "//base",
+     "//chrome/browser:browser_process",
+     "//chrome/browser/profiles:profile",
++    "//chrome/browser/sumo_update:buildflags",
+     "//chrome/common",
+     "//components/embedder_support:user_agent",
+     "//components/resources:components_scaled_resources",

@@ -1,0 +1,6 @@
+include_rules = [
+  "+base/linux_util.h",
+  "+base/numerics/byte_conversions.h",
+  "+base/token.h",
+  "+crypto/hmac.h",
+]

@@ -1,0 +1,184 @@
+copy_operations:
+  - name: "Sumo Version File"
+    source: "resources/SUMO_VERSION"
+    destination: "chrome/SUMO_VERSION"
+    type: "file"
+
+  - name: "Browser Onboarding Resources"
+    source: "resources/binaries/sumo_onboarding/resources"
+    destination: "chrome/browser/sumo/onboarding/resources"
+    type: "directory"
+    managed: true
+    required: true
+    clear_destination: true
+
+  # --- Sumo: own icon set + server built from source --------------------------
+
+  - name: "Sumo Product Logo Icons"
+    source: "resources/sumo/icons/*.png"
+    destination: "chrome/app/theme/chromium/"
+    type: "files"
+    product: "sumo"
+
+  - name: "Sumo Product Logo SVG Files"
+    source: "resources/sumo/icons/*.svg"
+    destination: "chrome/app/theme/chromium/"
+    type: "files"
+    product: "sumo"
+
+  - name: "Sumo ChromeOS Icons"
+    source: "resources/sumo/icons/chromeos"
+    destination: "chrome/app/theme/chromium/chromeos"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo Linux Icons"
+    source: "resources/sumo/icons/linux"
+    destination: "chrome/app/theme/chromium/linux"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo Mac Icons"
+    source: "resources/sumo/icons/mac"
+    destination: "chrome/app/theme/chromium/mac"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo Windows Icons"
+    source: "resources/sumo/icons/win"
+    destination: "chrome/app/theme/chromium/win"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo DPI 100% Icons"
+    source: "resources/sumo/icons/default_100_percent"
+    destination: "chrome/app/theme/default_100_percent/chromium"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo DPI 200% Icons"
+    source: "resources/sumo/icons/default_200_percent"
+    destination: "chrome/app/theme/default_200_percent/chromium"
+    type: "directory"
+    product: "sumo"
+
+  - name: "Sumo Server Resources - Windows x64"
+    source: "resources/binaries/sumo_server/windows-x64/resources"
+    destination: "chrome/browser/sumo/server/resources"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["windows"]
+    arch: ["x64"]
+
+  - name: "Sumo Server Resources - Linux x64"
+    source: "resources/binaries/sumo_server/linux-x64/resources"
+    destination: "chrome/browser/sumo/server/resources"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["linux"]
+    arch: ["x64"]
+
+  # tor.exe + geoip + license texts from the Tor Project, signature checked by sumo/scripts/fetch-tor.sh
+
+  - name: "Sumo Tor - Windows x64"
+    source: "resources/binaries/sumo_tor/windows-x64"
+    destination: "chrome/browser/sumo_tor/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["windows"]
+    arch: ["x64"]
+
+  # tor + the libraries the bundle ships beside it, geoip, license texts (fetch-tor.sh <version> linux-x64)
+
+  - name: "Sumo Tor - Linux x64"
+    source: "resources/binaries/sumo_tor/linux-x64"
+    destination: "chrome/browser/sumo_tor/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["linux"]
+    arch: ["x64"]
+
+  # tor + libevent (loaded from @executable_path), lyrebird, geoip, license texts
+  # (fetch-tor.sh <version> macos-x64 | macos-arm64); bundled into the framework's Resources/SumoTor
+
+  - name: "Sumo Tor - macOS x64"
+    source: "resources/binaries/sumo_tor/macos-x64"
+    destination: "chrome/browser/sumo_tor/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: false   # the GN bundle_data names each file: a missing one fails the Mac build
+    clear_destination: true
+    os: ["macos"]
+    arch: ["x64"]
+
+  - name: "Sumo Tor - macOS arm64"
+    source: "resources/binaries/sumo_tor/macos-arm64"
+    destination: "chrome/browser/sumo_tor/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: false   # the GN bundle_data names each file: a missing one fails the Mac build
+    clear_destination: true
+    os: ["macos"]
+    arch: ["arm64"]
+
+  # sumo-link.exe, Sumo Link's helper (packages/link, Go), built by build_sumo_link.sh
+
+  - name: "Sumo Link - Windows x64"
+    source: "resources/binaries/sumo_link/windows-x64"
+    destination: "chrome/browser/sumo_link/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["windows"]
+    arch: ["x64"]
+
+  - name: "Sumo Link - Linux x64"
+    source: "resources/binaries/sumo_link/linux-x64"
+    destination: "chrome/browser/sumo_link/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["linux"]
+    arch: ["x64"]
+
+  # SUMO_LINK_TARGETS="macos-x64 macos-arm64" build_sumo_link.sh; bundled into the framework's Resources/SumoLink
+
+  - name: "Sumo Link - macOS x64"
+    source: "resources/binaries/sumo_link/macos-x64"
+    destination: "chrome/browser/sumo_link/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: false   # the GN bundle_data names each file: a missing one fails the Mac build
+    clear_destination: true
+    os: ["macos"]
+    arch: ["x64"]
+
+  - name: "Sumo Link - macOS arm64"
+    source: "resources/binaries/sumo_link/macos-arm64"
+    destination: "chrome/browser/sumo_link/bin"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: false   # the GN bundle_data names each file: a missing one fails the Mac build
+    clear_destination: true
+    os: ["macos"]
+    arch: ["arm64"]

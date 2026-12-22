@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/views/side_panel/BUILD.gn b/chrome/browser/ui/views/side_panel/BUILD.gn
+index 7c55c0b486eb80b80f4cab0811054c77a434018f..ed093c3c4cf553dd8b2098cc9a0ebd80d1c0310c 100644
+--- a/chrome/browser/ui/views/side_panel/BUILD.gn
++++ b/chrome/browser/ui/views/side_panel/BUILD.gn
+@@ -11,6 +11,8 @@ source_set("side_panel") {
+   sources = [
+     "bookmarks/bookmarks_side_panel_coordinator.cc",
+     "bookmarks/bookmarks_side_panel_coordinator.h",
++    "sumo_simple_page_extractor.cc",
++    "sumo_simple_page_extractor.h",
+     "comments/comments_side_panel_coordinator.cc",
+     "comments/comments_side_panel_coordinator.h",
+     "extensions/extension_side_panel_action_item_util.cc",
+@@ -51,10 +53,15 @@ source_set("side_panel") {
+     "tabs_from_other_devices/tabs_from_other_devices_side_panel_coordinator.h",
+     "tabs_from_other_devices/tabs_from_other_devices_side_panel_metrics.cc",
+     "tabs_from_other_devices/tabs_from_other_devices_side_panel_metrics.h",
++    "third_party_llm/third_party_llm_panel_coordinator.cc",
++    "third_party_llm/third_party_llm_panel_coordinator.h",
++    "third_party_llm/third_party_llm_view.cc",
++    "third_party_llm/third_party_llm_view.h",
+   ]
+   public_deps = [
+     "//base",
+     "//chrome/browser:primitives",
++    "//chrome/browser/sumo/core:prefs",
+     "//chrome/browser/history_clusters",
+     "//chrome/browser/optimization_guide",
+     "//chrome/browser/profiles:profile",
+@@ -91,6 +98,7 @@ source_set("side_panel") {
+     "//url",
+   ]
+   deps = [
++    "//chrome/browser:file_select_helper",
+     "//base:i18n",
+     "//chrome/app:generated_resources",
+     "//chrome/app:generated_resources_grit",

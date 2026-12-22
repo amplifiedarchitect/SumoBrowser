@@ -1,0 +1,12 @@
+diff --git a/extensions/browser/BUILD.gn b/extensions/browser/BUILD.gn
+index a6e61033ea4311dac464a65280611cae51d77293..e56040e777f9ba5f52365fe52e58a9b80511c3f8 100644
+--- a/extensions/browser/BUILD.gn
++++ b/extensions/browser/BUILD.gn
+@@ -624,6 +624,7 @@ source_set("browser_sources") {
+     ":cws_item_service_proto",
+     "//base",
+     "//base:i18n",
++    "//chrome/browser/sumo/core",
+     "//build:android_buildflags",
+     "//build:chromeos_buildflags",
+     "//components/back_forward_cache",

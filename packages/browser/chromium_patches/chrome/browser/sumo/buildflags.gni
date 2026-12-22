@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/sumo/buildflags.gni b/chrome/browser/sumo/buildflags.gni
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2be042c2a3a5edfef4057703aa93f980f039d35
+--- /dev/null
++++ b/chrome/browser/sumo/buildflags.gni
+@@ -0,0 +1,8 @@
++# Copyright 2024 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# macOS profile root: substituted into app-Info.plist's CrProductDirName by
++# //chrome:chrome_app. Linux/Windows read it in chrome_paths_linux.cc /
++# chromium_install_modes.h. Changing it orphans every existing install's profile.
++sumo_product_dir_name = "Sumo"

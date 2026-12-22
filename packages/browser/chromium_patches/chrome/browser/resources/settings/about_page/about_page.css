@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/resources/settings/about_page/about_page.css b/chrome/browser/resources/settings/about_page/about_page.css
+index 36b3ca26480628fdf74b20a9208e102e196dbb94..f37ef7f95c22bebf24494fa785b9c92f7bb12247 100644
+--- a/chrome/browser/resources/settings/about_page/about_page.css
++++ b/chrome/browser/resources/settings/about_page/about_page.css
+@@ -13,12 +13,14 @@
+   --about-page-image-space: 10px;
+ }
+ 
+-.info-sections {
+-  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
++#updateProgress {
++  margin-block: 8px;
++  max-width: 400px;
+ }
+ 
+-.info-section {
+-  margin-bottom: 12px;
++.info-sections {
++  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
++  line-height: 1.8;
+ }
+ 
+ :host-context([settings-refresh-2026]) {

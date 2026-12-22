@@ -1,0 +1,65 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Sumo Tor windows for agents: open a page in a Tor window, see whether Tor is
+# connected.
+
+experimental domain Tor
+  depends on Browser
+  depends on Target
+
+  experimental type Status extends object
+    properties
+      # off, starting, bootstrapping, ready or failed.
+      string state
+      # Connection (bootstrap) progress, 0-100.
+      integer progress
+      # tor's SOCKS port on 127.0.0.1; 0 until known.
+      integer socksPort
+      # Why tor failed, when it did.
+      optional string error
+
+  # Tor's state.
+  command getStatus
+    returns
+      Status status
+
+  # "New Tor connection for this site": closes the circuits of the tab's site
+  # and reloads the tab, which then goes out through a new circuit and exit.
+  command newCircuitForSite
+    parameters
+      # A tab in a Tor window.
+      Target.TargetID targetId
+    returns
+      Status status
+
+  # Opens a Tor window with url (its new tab page if omitted). Sumo starts tor
+  # when needed; returns once the window is open, usually before Tor finishes
+  # connecting (poll getStatus for ready; pages load when it is).
+  command openWindow
+    parameters
+      optional string url
+      optional Browser.BrowserContextID browserContextId
+    returns
+      # The Tor window's tab.
+      Target.TargetID targetId
+      Status status
+
+  # The .onion address the tab's page names for itself (Onion-Location header
+  # or <meta http-equiv="onion-location">); omitted when it names none. While
+  # it names one the address bar shows "Open in Tor".
+  command getOnionLocation
+    parameters
+      Target.TargetID targetId
+    returns
+      optional string onionUrl
+
+  # "Open in Tor", as the address-bar button does: opens the page's .onion
+  # address in a Tor window (in a Tor window, takes the tab there).
+  command openOnionLocation
+    parameters
+      Target.TargetID targetId
+    returns
+      # The tab that loads the .onion address.
+      Target.TargetID targetId
+      Status status

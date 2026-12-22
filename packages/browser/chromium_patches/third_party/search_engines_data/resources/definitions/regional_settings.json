@@ -1,0 +1,15 @@
+diff --git a/third_party/search_engines_data/resources/definitions/regional_settings.json b/third_party/search_engines_data/resources/definitions/regional_settings.json
+index 39d2afbb2fdf034a062a4d7f66d11368ad1294d4..36821dc3f39e0726ef6c691793dfaacccc8d8a8a 100644
+--- a/third_party/search_engines_data/resources/definitions/regional_settings.json
++++ b/third_party/search_engines_data/resources/definitions/regional_settings.json
+@@ -1338,9 +1338,9 @@
+     },
+     "US": {
+       "search_engines": [
++        "&brave",
+         "&google",
+         "&duckduckgo",
+-        "&brave",
+         "&bing",
+         "&ecosia"
+       ]

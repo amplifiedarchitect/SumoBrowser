@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
+index 8d755952def22053eb81ba4b7af8b8bdfe21a448..70d7c391e1fefc8ca5fffe0e6d6b3e6fe630b414 100644
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
+@@ -37,6 +37,8 @@ enum ActionId {
+   kTtc,
+   kShowTabsFromOtherDevices,
+   kGlicSmartSelection,
++  // Sumo: custom action IDs
++  kShowThirdPartyLlm,
+ };
+ 
+ // Unique identifiers for categories the actions can belong to.

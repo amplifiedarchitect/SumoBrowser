@@ -1,0 +1,12 @@
+diff --git a/tools/metrics/actions/actions.xml b/tools/metrics/actions/actions.xml
+index 32d7cb358156a659f6abc8ba4da2a69cef9f2aeb..0cc197a8567bfb4f40800f5d4a127e29c635b932 100644
+--- a/tools/metrics/actions/actions.xml
++++ b/tools/metrics/actions/actions.xml
+@@ -1107,6 +1107,7 @@ should be able to be added at any place in this file.
+   <variant name=".AddedToReadingList" summary="Added to reading list"/>
+   <variant name=".AutofillAiSuggestionRemoved"
+       summary="Autofill AI suggestion removed"/>
++  <variant name=".BrowserOSToast" summary="BrowserOS extension toast"/>
+   <variant name=".DiceUserMigrated" summary="DICe user migrated"/>
+   <variant name=".EmailVerificationError" summary="Email verification error"/>
+   <variant name=".EnhancedBundledSecuritySettings"

@@ -1,0 +1,115 @@
+diff --git a/chrome/browser/sumo/core/BUILD.gn b/chrome/browser/sumo/core/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..68440f8aec8a23c98de0d0b4b474d6c02204a367
+--- /dev/null
++++ b/chrome/browser/sumo/core/BUILD.gn
+@@ -0,0 +1,109 @@
++# Copyright 2024 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# Sumo core constants and utilities.
++
++source_set("core") {
++  sources = [
++    "sumo_constants.h",
++    "sumo_launch_keys.cc",
++    "sumo_launch_keys.h",
++    "sumo_switches.h",
++  ]
++
++  public_deps = [ "//chrome/browser/sumo_update:buildflags" ]
++  deps = [
++    "//base",
++  ]
++}
++
++source_set("product") {
++  sources = [
++    "sumo_product.cc",
++    "sumo_product.h",
++    "sumo_product_state.cc",
++    "sumo_product_state.h",
++  ]
++
++  deps = [
++    ":core",
++    "//base",
++  ]
++}
++
++source_set("prefs") {
++  sources = [
++    "sumo_prefs.cc",
++    "sumo_prefs.h",
++  ]
++
++  deps = [
++    ":core",
++    ":product",
++    "//base",
++    "//chrome/browser/ui/actions:actions_headers",
++    "//chrome/common:constants",
++    "//components/bookmarks/common",
++    "//components/pref_registry",
++    "//components/prefs",
++    "//ui/actions:actions_headers",
++  ]
++
++  if (is_linux) {
++    deps += [ "//ui/color:color_provider_key" ]
++  }
++}
++
++source_set("launch_keys_unit_tests") {
++  testonly = true
++  sources = [ "sumo_launch_keys_unittest.cc" ]
++
++  deps = [
++    ":core",
++    "//base",
++    "//testing/gtest",
++  ]
++}
++
++source_set("unit_tests") {
++  testonly = true
++  sources = [ "sumo_prefs_unittest.cc" ]
++
++  deps = [
++    ":launch_keys_unit_tests",
++    ":prefs",
++    ":product",
++    "//base/test:test_support",
++    "//chrome/common:constants",
++    "//components/bookmarks/browser",
++    "//components/bookmarks/common",
++    "//components/pref_registry",
++    "//components/sync_preferences:test_support",
++    "//testing/gtest",
++  ]
++
++  if (is_linux) {
++    deps += [ "//ui/color:color_provider_key" ]
++  }
++}
++
++# Desktop toolbar and side panel only (its users are views code).
++if (!is_android) {
++  source_set("action_utils") {
++    sources = [
++      "sumo_action_utils.h",
++    ]
++
++    deps = [
++      "//chrome/browser/ui/side_panel",
++      ":core",
++      "//base",
++      "//chrome/browser/ui:ui_features",
++      "//chrome/browser/ui/actions:actions_headers",
++      "//chrome/browser/ui/views/side_panel",
++      "//chrome/common:chrome_features",
++      "//ui/actions",
++    ]
++  }
++}

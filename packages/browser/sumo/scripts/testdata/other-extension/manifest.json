@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Another extension (verify-ports-and-keys.py)",
+  "version": "1",
+  "permissions": ["sumo"],
+  "background": { "service_worker": "sw.js" }
+}

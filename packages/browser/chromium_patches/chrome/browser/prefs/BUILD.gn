@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+index 69141d4c13d14f5ce400cf6de4956f7d1eae1c5d..24fe6e2f76fc8510318def299bb8c4c69d6b91d1 100644
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -59,6 +59,18 @@ source_set("impl") {
+   deps = [
+     ":prefs",
+     ":util",
++    "//chrome/browser/sumo/core:prefs",
++    "//chrome/browser/sumo/customization:command_line_prefs",
++    "//chrome/browser/sumo/customization:prefs",
++    "//chrome/browser/sumo_close_warning",
++    "//brave/components/brave_sync:prefs",
++    "//chrome/browser/sumo_link:prefs",
++    "//chrome/browser/sumo_whats_new",
++    "//chrome/browser/sumo_notices",
++    "//chrome/browser/sumo_privacy:automation_tab_limit",
++    "//chrome/browser/sumo_privacy:pref_defaults",
++    "//chrome/browser/sumo_tor:bridges",
++    "//chrome/browser/sumo/server",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:browser_process_impl",
+     "//chrome/browser:chrome_content_browser_client",

@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/media/BUILD.gn b/chrome/browser/media/BUILD.gn
+index 0808cb2c6f0d93aa79149856aa148d98307cdce0..60dc8c5b33ef52fa7b1d445ac77e62214e56bde9 100644
+--- a/chrome/browser/media/BUILD.gn
++++ b/chrome/browser/media/BUILD.gn
+@@ -415,6 +415,7 @@ source_set("impl") {
+   public_deps = [ ":media" ]
+ 
+   deps = [
++    "//chrome/browser/sumo/core",
+     ":media_engagement_preload_proto",
+     "//chrome/app:generated_resources",
+     "//chrome/app/theme:theme_resources",

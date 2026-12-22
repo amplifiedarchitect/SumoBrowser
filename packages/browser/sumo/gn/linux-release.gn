@@ -1,0 +1,45 @@
+# Sumo — Linux x86_64 release, built natively in WSL (Chromium's clang and the Debian
+# sysroot from the tree). release-plan section 8.
+# Based on bos_build/config/gn/flags.linux.release.gn, except:
+#   is_official_build = false  no ThinLTO: an LTO link needs more RAM than this WSL
+#                              has (as on Windows); security fixes are in the source
+#                              either way
+#   cc_wrapper, concurrent_links as in win-release.gn
+
+target_os  = "linux"
+target_cpu = "x64"
+
+is_debug           = false
+is_component_build = false
+is_official_build  = false
+is_clang           = true
+use_siso           = false
+use_sysroot        = true
+use_custom_libcxx  = true
+clang_use_chrome_plugins = false
+fatal_linker_warnings    = false
+
+symbol_level          = 0
+blink_symbol_level    = 0
+v8_symbol_level       = 0
+exclude_unwind_tables = true
+chrome_pgo_phase      = 0
+dcheck_always_on      = false
+enable_swiftshader    = false
+treat_warnings_as_errors = false
+disable_fieldtrial_testing_config = true
+
+cc_wrapper = "sccache"
+concurrent_links = 1
+
+proprietary_codecs = true
+ffmpeg_branding    = "Chrome"
+enable_widevine    = true
+use_vaapi          = true
+use_system_libffi  = false
+
+google_api_key               = ""
+google_default_client_id     = ""
+google_default_client_secret = ""
+use_official_google_api_keys = false
+use_unofficial_version_number = false

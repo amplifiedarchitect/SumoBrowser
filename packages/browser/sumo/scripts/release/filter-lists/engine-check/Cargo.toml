@@ -1,0 +1,13 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "engine-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# The engine Sumo ships: brave/third_party/rust/chromium_crates_io/vendor/adblock-v0_13 (its Cargo.toml's version).
+adblock = { version = "=0.13.6", features = ["css-validation"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

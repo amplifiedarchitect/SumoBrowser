@@ -1,0 +1,12 @@
+diff --git a/chrome/common/importer/BUILD.gn b/chrome/common/importer/BUILD.gn
+index 9aecb7847e3f707853bdc2db0fd05bc41223a0b0..916a8783478b504c070d15b249c609f4dc79d83c 100644
+--- a/chrome/common/importer/BUILD.gn
++++ b/chrome/common/importer/BUILD.gn
+@@ -129,6 +129,7 @@ if (!is_android) {
+     ]
+ 
+     deps = [
++      "//chrome/utility/importer/sumo",
+       ":importer",
+       "//base",
+       "//components/user_data_importer/common",

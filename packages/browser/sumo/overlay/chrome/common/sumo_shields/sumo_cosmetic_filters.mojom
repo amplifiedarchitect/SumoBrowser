@@ -1,0 +1,48 @@
+// Copyright 2026 Amplified Architect
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+module sumo_shields.mojom;
+
+import "mojo/public/mojom/base/token.mojom";
+
+// Cosmetic/scriptlet resources resolved by the adblock engine for a given URL.
+struct CosmeticResources {
+  // JavaScript to inject into the page's MAIN world before the page's own
+  // scripts run -- the resolved `##+js(...)` scriptlets (e.g. the YouTube ad
+  // pruners that delete `ytInitialPlayerResponse.adPlacements`). Empty when no
+  // scriptlet rule matches the URL.
+  string injected_script;
+
+  // CSS selectors to hide via a user stylesheet (static element hiding).
+  array<string> hide_selectors;
+
+  // Generic selectors this page excepts (`#@#` rules); passed back with
+  // HiddenClassIdSelectors() so the generic rules skip them.
+  array<string> exceptions;
+
+  // The page turns generic cosmetic rules off (`$generichide`): no dynamic
+  // class/id hiding there.
+  bool generichide;
+};
+
+// Implemented in the browser process (which owns the single adblock engine),
+// called from the renderer's document-start observer. The call is [Sync] so the
+// renderer can inject scriptlets before the page's own scripts execute, which
+// is required to defeat scriptlet-blocked ads such as YouTube pre-roll.
+interface SumoCosmeticFilters {
+  [Sync]
+  GetCosmeticResources(string url) => (CosmeticResources resources);
+
+  // The fingerprinting-protection seed for the document at `url` (an http(s)
+  // page, or the origin of an about:blank one): its top-level site's seed for
+  // this session, zero when the protection is off there.
+  [Sync]
+  GetFarblingToken(string url) => (mojo_base.mojom.Token token);
+
+  // Dynamic element hiding: the generic `##.class` / `###id` rules that match
+  // classes and ids the frame's document has shown since its last call (the
+  // renderer's mutation observer), minus the page's `exceptions`.
+  HiddenClassIdSelectors(array<string> classes, array<string> ids,
+                         array<string> exceptions)
+      => (array<string> selectors);
+};

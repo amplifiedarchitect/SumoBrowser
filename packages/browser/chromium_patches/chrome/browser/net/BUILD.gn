@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/net/BUILD.gn b/chrome/browser/net/BUILD.gn
+index ea000d57824b888c5bb27f05a31ff514101b5041..e584f70bef97ce10dd444c8d4b3cd88b32c89188 100644
+--- a/chrome/browser/net/BUILD.gn
++++ b/chrome/browser/net/BUILD.gn
+@@ -185,6 +185,7 @@ source_set("impl") {
+     "//chrome/browser/domain_reliability",
+     "//chrome/browser/glic/public:request_headers",
+     "//chrome/browser/policy:path_parser",
++    "//chrome/browser/sumo_tor",
+     "//chrome/browser/prefs:util",
+     "//chrome/browser/preloading/prefetch/no_state_prefetch",
+     "//chrome/browser/safe_browsing",

@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Agent gaps</title>
+<style>
+body{font:14px sans-serif;margin:20px}
+#banner{position:fixed;left:0;right:0;top:0;height:140px;background:#222;color:#fff;padding:10px;z-index:10}
+.box{border:1px solid #888;padding:6px;margin:6px;display:inline-block;cursor:pointer}
+#drop{width:120px;height:60px;border:2px dashed #888;display:inline-block}
+</style></head>
+<body>
+<div id="banner">We use cookies. <button id="accept" onclick="document.getElementById('banner').remove()">Accept all</button></div>
+<div style="height:10px"></div>
+<button id="buy" onclick="out('bought')">Buy</button>
+<p id="out">nothing yet</p>
+<button id="del" onclick="out(confirm('Delete this item?') ? 'deleted' : 'kept')">Delete item</button>
+<button id="late" onclick="setTimeout(()=>{const p=document.createElement('button');p.textContent='Loaded result 42';document.body.appendChild(p)},300)">Load later</button>
+<div class="box" onclick="out('cart')">Add to cart</div>
+<div class="box" onclick="out('buynow')">Buy now</div>
+<p><a href="page2.html">Next page</a> · <a href="https://example.com/terms">Terms</a></p>
+<div id="wifi" role="switch" aria-checked="true" tabindex="0" onclick="const on=this.getAttribute('aria-checked')==='true';this.setAttribute('aria-checked',String(!on))">Wi-Fi</div>
+<textarea id="msg" aria-label="Message"></textarea>
+<p id="sent">not sent</p>
+<div id="item" draggable="true" style="width:80px;background:#ccd">Drag me</div>
+<div id="drop" tabindex="0" aria-label="Drop here">Drop here</div>
+<p id="dragged">not dragged</p>
+<script>
+function out(t){document.getElementById('out').textContent=t}
+document.getElementById('msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('sent').textContent='sent: '+e.target.value}})
+document.getElementById('item').addEventListener('dragstart',e=>{e.dataTransfer.setData('text','x')})
+const drop=document.getElementById('drop')
+drop.addEventListener('dragover',e=>e.preventDefault())
+drop.addEventListener('drop',e=>{e.preventDefault();document.getElementById('dragged').textContent='dropped'})
+</script>
+</body></html>

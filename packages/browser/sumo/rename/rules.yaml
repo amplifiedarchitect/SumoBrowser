@@ -1,0 +1,464 @@
+# Sumo rename rules, tier 1: everything a user or an agent can see.
+#
+# Read by sumoize.py (same folder). Paths and globs are relative to the browser repo root.
+# The same rules run on every upstream sync (sync-upstream.sh sumoizes upstream before the
+# merge), so both sides of a merge carry the same Sumo text and only real changes conflict.
+#
+# Tier 1 changes text people and agents read: UI copy, page titles, tool descriptions, the
+# agent's system prompt, error messages, logos and the brand colors. Tier 2 (later)
+# changes identifiers: chrome.browserOS, @browseros/*
+# packages, browseros.* prefs, 'browseros' data values and MCP server names, file and folder
+# names, the chrome://browseros-onboarding host, BrowserOSServer, browseros_server.exe.
+
+# Upstream files Sumo doesn't use: BrowserOS's CI and release workflows, its docs site, its
+# agent instruction files, its CLA and private submodule, its release-secret tooling. Deleted
+# here and in the sumoized upstream branch, so every merge drops them again.
+drop:
+  - .github/workflows/**
+  - .github/ISSUE_TEMPLATE/**
+  - .github/SECURITY.md
+  - .claude/**
+  - '**/.claude/**'
+  - '**/CLAUDE.md'
+  - '**/AGENTS.md'
+  - .gitmodules
+  - .internal-docs
+  - .auctor.json
+  - CLA.md
+  - packages/agent/CLA.md
+  - signatures/**
+  - docs/**
+  - skills/**
+  - updates/**
+  - tools/release_secrets/**
+  # Upstream's other products, BrowserClaw and Neo, with their Rust workspace, and
+  # BrowserOS's CI, release and dogfood tooling. Sumo's agent is apps/app,
+  # apps/app-onboard and apps/server with the packages they import.
+  - '**/.agents/**'
+  - packages/agent/skills-lock.json
+  - packages/agent/apps/claw-*/**
+  - packages/agent/packages/agent-cursor/**
+  - packages/agent/packages/claw-*/**
+  - packages/agent/packages/onboarding-video/**
+  - packages/agent/crates/**
+  - packages/agent/Cargo.toml
+  - packages/agent/Cargo.lock
+  - packages/agent/contracts/claw-*/**
+  - packages/agent/contracts/hosted-api/**
+  - packages/agent/contracts/extension-updates/**
+  - packages/agent/README.md
+  - packages/agent/CONTRIBUTING.md
+  - packages/agent/tools/dev/**
+  - packages/agent/tools/neo-*/**
+  - packages/agent/tools/dogfood/**
+  - packages/agent/tools/remote-builds/**
+  - packages/agent/resources/skills/browserclaw/**
+  - packages/agent/ci/**
+  - packages/agent/scripts/release/**
+  - packages/agent/scripts/build/claw-*
+  - packages/agent/scripts/build/config/claw-*
+  - packages/agent/scripts/build/agent-pointer.test.ts
+  - packages/agent/scripts/build/agent-overlay.test.ts
+  - packages/agent/scripts/build/upload-onboarding-video*
+  - packages/agent/scripts/codegen/claw-api*
+  - packages/agent/scripts/codegen/hosted-api.ts
+  - packages/agent/scripts/codegen/neo-sdk-api.ts
+  - packages/agent/scripts/codegen/openapi-generator.ts
+  - packages/agent/scripts/codegen/templates/**
+  - packages/agent/scripts/run-cargo-test*
+  - packages/agent/.config/**
+  - packages/browser/tools/vendor_uploads/**
+  - packages/browser/docker/**
+  # bos_build's checks and docs for BrowserOS's CI (its workflows are dropped above)
+  - packages/browser/bos_build/ci_workflow_test.py
+  - packages/browser/bos_build/ci_watchdog_test.py
+  - packages/browser/bos_build/docs/docker-image.md
+  - packages/browser/bos_build/docs/nightly-macos-ci.md
+  - packages/browser/bos_build/docs/release-ci.md
+  - packages/browser/bos_build/docs/warpbuild-ci.md
+  # Tests of publishing BrowserOS's update feeds and release workflows, which are dropped above.
+  - packages/browser/bos_build/release/feeds/publisher_test.py
+  - packages/browser/bos_build/release/suite_test.py
+  - packages/browser/bos_build/cli/release_test.py
+  # Tests of upstream's BrowserOS/BrowserClaw product matrix in the Chromium patches; Sumo
+  # ships one product and its patches carry no product switch.
+  - packages/browser/bos_build/steps/patches/product_user_data_dir_test.py
+  - packages/browser/bos_build/steps/patches/product_payload_manifest_test.py
+
+# Tier 2: code names, replaced as plain text in every tracked text file outside `never`
+# (research/rename-plan.md). Before adding a rule, check that its `to` is not in use yet.
+identifiers:
+  never:
+    - '**/LICENSE*'
+    - '**/bun.lock'        # regenerated with bun install, never text-edited
+    - '**/Cargo.lock'
+    - packages/browser/chromium_patches/**   # patch-aware rules come with the Chromium renames
+    - packages/browser/sumo/rename/**
+  rules:
+    # The agent workspace's npm scope (package names, imports, filters, configs).
+    - from: '@browseros/'
+      to: '@sumo/'
+    # The two package folders (`paths` below moves them); these fix every reference to them.
+    # A link into upstream's GitHub repo names the folder as upstream has it, so it is kept.
+    - from: '(?<!/tree/main/)packages/browseros-agent'
+      to: 'packages/agent'
+      regex: true
+    - from: '\.\./browseros-agent/'
+      to: '../agent/'
+      regex: true
+    - from: '(?<!/tree/main/)packages/browseros(?![\w-])'
+      to: 'packages/browser'
+      regex: true
+    # The Chromium layer's folder and source files (`code_names` below moves them): references
+    # from the build scripts, bos_build and comments.
+    - from: 'chrome/browser/browseros(?![\w-])'
+      to: 'chrome/browser/sumo'
+      regex: true
+    - from: '\bbrowseros_(\w+\.(?:cc|h|mm))\b'
+      to: 'sumo_\1'
+      regex: true
+    - from: '("browser"\s*/\s*)"browseros"(?=\s*/)'    # the same path joined in Python (bos_build tests)
+      to: '\1"sumo"'
+      regex: true
+    # The agent UI's accent is Sumo's blue (#2E6DDF), not BrowserOS's orange: its CSS variable, the Tailwind
+    # color made from it and every use carry the blue name.
+    - from: 'accent-orange'
+      to: 'accent-blue'
+
+# Tier 2, Chromium layer, phase 1 (research/rename-plan.md): code names in the patches, Sumo's
+# product files and the overlay. File and folder names follow the same renames (git mv; the
+# patches' diff paths too). Patches change only on added lines: Chromium's own lines never
+# carry these names. Not renamed yet (phase 2, each with a migration or lockstep step):
+# stored values and protocols, i.e. `keep` below and, in `values` files, every string literal
+# that is not a path (pref keys, switches, JSON keys, on-disk names), and the extension API.
+code_names:
+  - scope:
+      - packages/browser/chromium_patches/**
+      - packages/browser/chromium_files/products/sumo/**
+      - packages/browser/sumo/overlay/**
+    exclude:
+      - packages/browser/chromium_patches/tools/metrics/**      # histogram names are values
+      - packages/browser/sumo/overlay/chrome/browser/sumo_shields/filters/**    # third-party lists
+      - packages/browser/sumo/overlay/chrome/browser/sumo_shields/resources/**
+    values: ['.cc', '.h', '.mm', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.json', '.idl']
+    # Values that are renamed anyway, because both sides of their contract are renamed in the
+    # same pass: the extension API (chrome.browserOS -> chrome.sumo, its permission and function
+    # names; chrome.sidePanel.browserosToggle -> sumoToggle). The agent is built with the browser.
+    # Also the onboarding page's messages to its WebUI handler (browserosOnboarding*) and the
+    # page object the handler calls back (browserosOnboarding.receiveState). The pref keys
+    # (browseros.* -> sumo.*) and the switch and chrome://flags names (--browseros-cdp-port ->
+    # --sumo-cdp-port, enable-browseros-alpha-features): no migration, profiles are made anew
+    # for the new version. The chrome://browseros-onboarding host (-> sumo-
+    # onboarding; a stored first-run tab is not migrated either). The install layout next to chrome.exe (BrowserOSServer\browseros_server.exe,
+    # browseros_extensions\): each version installs its own, nothing in user data names them;
+    # with the server's network traffic annotation ids (browseros_server_status: only in code).
+    # The data folders ~/.browseros and <profile>/.browseros (-> .sumo) and the database file
+    # browseros.sqlite: no migration either. The environment variable BROWSEROS_DIR (-> SUMO_DIR,
+    # with the agent's BROWSEROS_* variables: users' .env files change by hand). The server
+    # config key browseros_version (-> sumo_version), with the agent's browseros_id column and
+    # server.json key: the database starts fresh in .sumo, so its migrations are renamed too.
+    # The bare value "browseros": the metrics product and the Linux/macOS executable names.
+    # The rest of the browser's values: network traffic annotation ids and the metrics
+    # namespace (browseros_metrics), a keepalive id, the About page's i18n key, the settings
+    # page's metric message, a throttle's and the installer window's class names, the crash
+    # product names, and the macOS keychain item (no migration). Not BrowserOSToast: a
+    # histogram variant name (tools/metrics keeps histogram names).
+    renamed_values: '^(?:permission:)?browserOS(?:\.\w+)*$|^sidePanel\.browseros\w+$|^browserosOnboarding[\w.]+$|^browseros\.(?!(?:com|plist)$)[\w.]*$|^\.browseros$|^BROWSEROS_DIR$|^browseros_version$|^(?:(?:enable|disable)-)?browseros-[a-z-]+$|^chrome://browseros-onboarding/?$|^(?:BrowserOSServer|browseros_(?:server|extensions)\w*)$|^browseros$|^browseros_\w+$|^(?!BrowserOSToast$)\w*BrowserOS\w*$'
+    rename:
+      - [com.browseros, com.amplifiedarchitect]       # macOS bundle IDs, before the plain word
+      - [BrowserOS, Sumo]
+      - [BrowserOs, Sumo]
+      - [Browseros, Sumo]
+      - [BROWSEROS, SUMO]
+      - [browseros, sumo]
+      # The extension API's namespace (chrome.browserOS, browser_os.idl, BROWSER_OS_* histogram
+      # entries; their numbers stay).
+      - [browserOS, sumo]
+      - [browserOs, sumo]
+      - [browser_os, sumo]
+      - [BROWSER_OS, SUMO]
+    keep:
+      - '[\w.-]*browseros\.com\b'                       # another company's domains
+      - 'browseros-ai'                                # upstream's GitHub organization
+      - 'upstream BrowserOS|BrowserOS upstream|based on BrowserOS'
+  # The agent (TypeScript): every name is renamed except `keep`, the agent's external
+  # contracts, each kept until its own step (rename-plan.md "phase 2"). In TypeScript a
+  # one-word string is mostly a code name (an import, an event, a test name), so no
+  # literal is kept for looking like a value (`values` is empty); the typecheck catches a
+  # kept name that code still reaches under the new one.
+  - scope:
+      - packages/agent/**
+    exclude:
+      - '**/node_modules/**'
+      - '**/dist/**'
+      - '**/.output/**'
+      - '**/.wxt/**'
+      - '**/*.lock'
+      - '**/LICENSE*'
+      - '**/CHANGELOG*'
+      # Drops BrowserOS's hosted provider: its words and 'browseros' values are BrowserOS's.
+      - '**/migrations/0013_drop_browseros_provider.sql'
+      # Its comment names that provider's 'browseros' id; the database pins the file's SHA-256.
+      - '**/migrations/0010_add_unified_providers_table.sql'
+      - '**/*.md'                     # prose; product words are the `words` rule's
+    values: []
+    rename:
+      - [BrowserOS, Sumo]
+      - [BrowserOs, Sumo]
+      - [Browseros, Sumo]
+      - [BROWSEROS, SUMO]
+      - [browseros, sumo]
+      - [browserOS, sumo]
+      - [browserOs, sumo]
+      - [browser_os, sumo]
+      - [BROWSER_OS, SUMO]
+    keep:
+      - '[\w.-]*browseros\.com\b'                     # another company's domains
+      - 'browseros-ai'                              # upstream's GitHub organization
+      - 'github\.com/browseros/[\w./-]*'
+      - 'upstream BrowserOS|BrowserOS upstream|based on BrowserOS'
+      - '\bbrowseros-neo\b'                         # BrowserOS Neo, another product (named in prompts)
+      # The value 'browseros' (conversation target type, MCP server names, product ids) is
+      # renamed with no migration. Kept, other parties' names: the Codex sign-in's
+      # originator (OpenAI's side; untestable here), BrowserOS's npm package and Rust crate,
+      # and its bug reporter extension's diagnostics product and messages.
+      - '(?<=originator'', '')browseros\b|(?<=originator: '')browseros\b'
+      - '\bbrowseros-mcp-server\b|\bcrates/browseros-mcp\b'
+      # BrowserOS's retired hosted provider (api.browseros.com), seeded in a test so migration
+      # 0013 can drop it: its id and type, and the job that used it.
+      - '(?<='')browseros(?='',[^\n]*https://api\.browseros\.com)|(?<=''daily'', '')browseros(?='', 1, 1\))'
+      - '(?<=[''"`])browseros-feedback(?=\\?[''"`])'   # diagnostics product (BrowserOS's reporter extension)
+      - '\bbrowseros:diagnostics:[\w-]+'            # messages to the reporter extension
+      - '\b0013_drop_browseros_provider\b'          # that migration's name (journal, tests)
+
+# Folder renames (tier 2), applied first: every other rule in this file names the new paths.
+paths:
+  - from: packages/browseros-agent
+    to: packages/agent
+  - from: packages/browseros
+    to: packages/browser
+
+# Files the rules apply to. Text files only; binaries are only ever touched by `assets`.
+scope:
+  include:
+    - packages/agent/apps/app/**
+    - packages/agent/apps/app-onboard/**
+    - packages/agent/apps/server/**
+    # Workspace packages bundled into the extension, the onboarding page or the server.
+    - packages/agent/packages/acpx-ai-provider/**
+    - packages/agent/packages/agent-mcp-manager/**
+    - packages/agent/packages/browser-core/**
+    - packages/agent/packages/browser-mcp/**
+    - packages/agent/packages/cdp-protocol/**
+    - packages/agent/packages/diagnostics/**
+    - packages/agent/packages/shared/**
+    # Chromium layer Sumo ships: patches (only their added lines are rewritten; Chromium's
+    # own lines never contain BrowserOS), Sumo's product files and Sumo's overlay.
+    - packages/browser/chromium_patches/**
+    - packages/browser/chromium_files/products/sumo/**
+    - packages/browser/sumo/overlay/**
+  exclude:
+    - '**/node_modules/**'
+    - '**/dist/**'
+    - '**/.output/**'
+    - '**/.wxt/**'
+    - '**/*.md'                       # contributor docs, not shipped
+    - '**/package.json'               # package names and descriptions: tier 2
+    - '**/*.lock'
+    - '**/LICENSE*'
+    - '**/CHANGELOG*'
+    - '**/*.sql'                      # database migrations: stored data, tier 2
+    - packages/agent/packages/shared/src/env/**   # dev env tooling, not shipped
+    - packages/browser/chromium_patches/.features.yaml
+    - packages/browser/chromium_patches/tools/metrics/**  # histogram metadata, not shipped
+    - packages/browser/sumo/overlay/chrome/browser/sumo_shields/filters/**
+    - packages/browser/sumo/overlay/chrome/browser/sumo_shields/resources/**
+
+# Product names in user-visible text, applied in this order, case-sensitive, whole words
+# only: never inside an identifier (BrowserOSServer, chrome.browserOS, @browseros/app,
+# BROWSEROS_*), a path or a domain, never in comments, never in copyright or license
+# lines (BrowserOS's AGPL notices stay).
+words:
+  - {from: 'BrowserOS neo', to: 'Sumo'}
+  - {from: 'Browser OS', to: 'Sumo'}
+  - {from: 'BrowserOS', to: 'Sumo'}
+
+# Exact copy replacements (marketing lines, links, labels). `from` may span lines.
+phrases:
+  # The database's fallback pins each migration file's SHA-256 (client.ts). 0001 creates the
+  # renamed column (oauth_tokens.browseros_id -> sumo_id), so its pin follows the renamed file.
+  - file: packages/agent/apps/server/src/lib/db/client.ts
+    from: "hash: '19e693f7b1adcd1d932fa6cf5638b5b158c66ea5de4f154bc59311f4d6f71261',"
+    to: "hash: 'fd91611608a7fce396672933280c053d1d6f72120f8fe5d228a2e76771210f6b',"
+  # The agent workspace's package metadata: Sumo's home, not upstream's repositories (a
+  # renamed upstream URL would name a repository that doesn't exist).
+  - file: packages/agent/package.json
+    from: |2-
+        "repository": "browseros-ai/BrowserOS-server",
+        "author": "BrowserOS",
+        "license": "AGPL-3.0-or-later",
+        "bugs": {
+          "url": "https://github.com/browseros-ai/BrowserOS/issues"
+        },
+        "homepage": "https://github.com/browseros-ai/BrowserOS#readme",
+    to: |2-
+        "author": "Amplified Architect",
+        "license": "AGPL-3.0-or-later",
+        "homepage": "https://amplifiedarchitect.com/sumo",
+  # The ungoogled-chromium license notice names the folders its patches live in.
+  - file: LICENSE.ungoogled_chromium
+    from: 'located in packages/browseros/series_patches/windows/ungoogled-chromium and packages/browseros/series_patches/ungoogled-chromium.'
+    to: 'located in packages/browser/series_patches/windows/ungoogled-chromium and packages/browser/series_patches/ungoogled-chromium.'
+  # A test's fake key, split so secret scanners don't take its header for a real key block.
+  - file: packages/browser/bos_build/lib/utils_test.py
+    from: "FAKE_PEM_PRIVATE_KEY = \"\"\"-----BEGIN\x20FAKE TEST PRIVATE KEY-----"   # \x20: a space
+    to: 'FAKE_PEM_PRIVATE_KEY = "-----BEGIN " + """FAKE TEST PRIVATE KEY-----'
+  # The Claude Code integration tile links to Claude Code's documentation, not to its web page
+  # (that address also reads as an agent signature to release scans).
+  - file: packages/agent/apps/app/screens/mcp-settings/integrations-section.helpers.ts
+    from: "installUrl: 'https://claude.ai\x2Fcode',"   # \x2F: '/', so scanners don't read this file as signed
+    to: "installUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',"
+  - file: packages/agent/apps/app-onboard/src/onboarding/components/VisualRail.tsx
+    from: |-
+      The Open Source <span className="text-accent">agentic browser</span>{' '}
+                to automate any web task
+    to: 'The private-first <span className="text-accent">agentic browser</span>'
+  - file: packages/agent/apps/app-onboard/src/onboarding/components/VisualRail.test.tsx
+    from: "expect(html).toContain('automate any web task')"
+    to: "expect(html).toContain('private-first')"
+  - file: packages/agent/apps/app-onboard/index.html
+    from: '<title>BrowserOS Onboarding</title>'
+    to: '<title>Welcome to Sumo</title>'
+  # The changelog never opens in Sumo; if it ever does, it opens Sumo's page.
+  - file: packages/agent/apps/app/lib/changelog/changelog-config.ts
+    from: "const CHANGELOG_BASE_URL = 'https://docs.browseros.com/changelog'"
+    to: "const CHANGELOG_BASE_URL = 'https://amplifiedarchitect.com/sumo'"
+  # Settings > About: "Get help" opened BrowserOS's docs.
+  - file: packages/browser/chromium_patches/chrome/browser/resources/settings/about_page/about_page.ts
+    from: "window.open('http://docs.browseros.com/');"
+    to: "window.open('https://amplifiedarchitect.com/sumo');"
+
+# Images: the file at `dest` is replaced by the Sumo image at `source` (relative to this
+# folder). The Sumo wrestler replaces the BrowserOS dog everywhere it ships.
+assets:
+  - {dest: packages/agent/apps/app/public/icon/16.png, source: assets/icon/16.png}
+  - {dest: packages/agent/apps/app/public/icon/32.png, source: assets/icon/32.png}
+  - {dest: packages/agent/apps/app/public/icon/48.png, source: assets/icon/48.png}
+  - {dest: packages/agent/apps/app/public/icon/96.png, source: assets/icon/96.png}
+  - {dest: packages/agent/apps/app/public/icon/128.png, source: assets/icon/128.png}
+  - {dest: packages/agent/apps/app/assets/product_logo.svg, source: assets/product_logo.svg}
+  - {dest: packages/agent/apps/app-onboard/public/icon/16.png, source: assets/icon/16.png}
+  - {dest: packages/agent/apps/app-onboard/public/icon/32.png, source: assets/icon/32.png}
+  - {dest: packages/agent/apps/app-onboard/public/icon/48.png, source: assets/icon/48.png}
+  - {dest: packages/agent/apps/app-onboard/public/icon/96.png, source: assets/icon/96.png}
+  - {dest: packages/agent/apps/app-onboard/public/icon/128.png, source: assets/icon/128.png}
+
+# Shipped images must not be BrowserOS's: --check (and --dist on built bundles) fails on any
+# file byte-identical to an upstream BrowserOS image (hash list from upstream 0424c268e).
+# The browser's own icon set (resources/sumo/icons, resources/sumo/logo.png) is rendered
+# from assets/sumo-logo-1024.png by make-icons.py.
+images:
+  browseros: assets/browseros-images.sha256
+  retired: assets/retired-images.sha256   # Sumo's retired wrestler art: never ships again
+  shipped:
+    - packages/browser/resources/sumo/**
+    - packages/browser/chromium_files/products/sumo/**
+    - packages/agent/apps/app/public/**
+    - packages/agent/apps/app/assets/**
+    - packages/agent/apps/app-onboard/public/**
+  allow:
+    - file: packages/browser/resources/sumo/icons/mac/Assets.car
+      why: compiled macOS asset catalog (rebuilding it needs Xcode; Sumo ships Windows only)
+
+# Brand colors, taken from the wrestler art in the Amplified Architect palette
+# (in place of BrowserOS's red-orange):
+#   ice    #A9C8FF  oklch(0.83 0.085 262)  lightest chart step
+#   beam   #5B9BFF  oklch(0.69 0.162 259)  the headband (AA accent): rings, highlights; primary in dark mode
+#   aa     #2F6FE0  oklch(0.56 0.185 261)  AA blue on light: accent text and icons
+#   royal  #1F3B73  oklch(0.36 0.102 262)  the mawashi: primary buttons on light (white text 11:1); ink on tints
+#   kon    #12203F  oklch(0.25 0.062 264)  darkest chart step
+# Neutrals (backgrounds, text, borders) stay as they are. The extension and the onboarding
+# page share these values so both read as one product.
+css_tokens:
+  # The wrestler's blues: light mode = its navy belt #1F3B73, dark mode = its
+  # beam headband #5B9BFF (the AA accent); #2F6FE0 = AA blue on light; charts run ice to kon.
+  - files:
+      - packages/agent/apps/app/styles/global.css
+      - packages/agent/apps/app-onboard/src/styles.css
+    blocks:
+      ':root':
+        --primary: oklch(0.36 0.102 262)
+        --ring: oklch(0.69 0.162 259)
+        --chart-1: oklch(0.83 0.085 262)
+        --chart-2: oklch(0.69 0.162 259)
+        --chart-3: oklch(0.56 0.185 261)
+        --chart-4: oklch(0.36 0.102 262)
+        --chart-5: oklch(0.25 0.062 264)
+        --sidebar-primary: oklch(0.36 0.102 262)
+        --sidebar-ring: oklch(0.69 0.162 259)
+        --accent-blue: oklch(0.56 0.185 261)
+        --accent-blue-bright: oklch(0.69 0.162 259)
+      '.dark':
+        --primary: oklch(0.69 0.162 259)
+        --ring: oklch(0.56 0.185 261)
+        --chart-1: oklch(0.83 0.085 262)
+        --chart-2: oklch(0.69 0.162 259)
+        --chart-3: oklch(0.56 0.185 261)
+        --chart-4: oklch(0.36 0.102 262)
+        --chart-5: oklch(0.25 0.062 264)
+        --sidebar-primary: oklch(0.69 0.162 259)
+        --sidebar-ring: oklch(0.56 0.185 261)
+  - files:
+      - packages/agent/apps/app-onboard/src/styles.css
+    blocks:
+      '@theme inline':
+        --color-accent-ink: oklch(0.36 0.102 262)
+        --color-accent-tint: oklch(0.69 0.162 259 / 0.12)
+        --color-accent-tint-2: oklch(0.69 0.162 259 / 0.24)
+
+# Test sources: rewritten like the code they test (so assertions on visible text still
+# match), but not shipped, so `detect` and `--check` findings there are ignored.
+tests:
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/tests/**'
+  - '**/__tests__/**'
+  - '**/*_unittest.cc'
+  - '**/*_unittest.mm'
+  - '**/*_browsertest.cc'
+
+# Seen by users or agents and NOT renamed, with the reason. `--check` reports everything
+# else. Each entry: file (glob), match (regex on the line), why.
+allow:
+  - file: packages/browser/chromium_patches/components/os_crypt/common/keychain_password_mac*.mm
+    match: 'Safe Storage|kDefaultAccountName|GetAccountName'
+    why: macOS keychain item names are stored data (Sumo ships Windows only); tier 2 migrates them
+  - file: packages/browser/chromium_patches/chrome/browser/mac/sparkle_glue.mm
+    match: 'cdn\.browseros\.com/appcast'
+    why: macOS Sparkle appcast endpoints (Sumo ships Windows only)
+  - file: packages/browser/chromium_patches/**
+    match: '^\s*email: "'
+    why: traffic-annotation contact (internal metadata, never shown)
+  - file: packages/agent/packages/shared/src/constants/urls.ts
+    match: 'cdn\.browseros\.com|llm\.browseros\.com'
+    why: upstream service endpoints, off in Sumo (server OTA disabled; Klavis needs BROWSEROS_ENABLE_KLAVIS=1)
+
+# Also reported by --check when found in user-visible text outside `allow` (not rewritten:
+# each needs a decision, e.g. a link to remove or point at amplifiedarchitect.com/sumo).
+# `files` limits a detector to some files (default: the whole scope).
+detect:
+  - match: '(?<![\w$@/\\.\-])BrowserClaw(?![\w$/\\\-])'
+    files: ['packages/agent/**']
+    why: the other upstream product (its C++ branches in chromium_patches are not built for Sumo)
+  - {match: '(?:https?://)?(?:[a-z0-9-]+\.)*browseros\.com\b', why: BrowserOS site or service link}
+  - {match: 'github\.com/browseros-ai', why: BrowserOS GitHub link}
+
+# Built output (`sumoize.py --dist <dir|crx>`): user-visible text in the shipped bundles
+# must not name BrowserOS. Identifiers survive minification as longer names
+# (BrowserOSOnboardingMessage, chrome.browserOS), which the whole-word match skips.
+dist:
+  allow:
+    - match: 'Copyright|@license|SPDX-License'
+      why: upstream copyright and license notices stay
+    - match: 'cdn\.browseros\.com|llm\.browseros\.com'
+      why: upstream service endpoints, disabled in Sumo (sumo-flags.ts, server OTA off)

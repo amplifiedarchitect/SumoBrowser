@@ -1,0 +1,16 @@
+diff --git a/tools/metrics/histograms/metadata/browser/enums.xml b/tools/metrics/histograms/metadata/browser/enums.xml
+index b782a9d79d0ea53dd61b77c338a2c46c796c839f..04c16d2ef1bd5e98eac7780cf71110b138747b8c 100644
+--- a/tools/metrics/histograms/metadata/browser/enums.xml
++++ b/tools/metrics/histograms/metadata/browser/enums.xml
+@@ -351,6 +351,11 @@ chromium-metrics-reviews@google.com.
+   <int value="139" label="PASSWORD_SAVED_INFOBAR_DELEGATE_IOS"/>
+   <int value="140" label="CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS"/>
+   <int value="141" label="NON_MODAL_SIGNIN_PROMO_INFOBAR_DELEGATE_IOS"/>
++  <int value="140" label="BROWSEROS_AGENT_INSTALLING_INFOBAR_DELEGATE"/>
++  <int value="141" label="BROWSEROS_EXTENSION_INFOBAR_DELEGATE"/>
++  <int value="142" label="SUMO_DRM_NOTICE_INFOBAR_DELEGATE"/>
++  <int value="143" label="SUMO_TOR_STATUS_INFOBAR_DELEGATE"/>
++  <int value="144" label="SUMO_ONION_INFOBAR_DELEGATE"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//components/infobars/core/infobar_delegate.h:InfoBarIdentifier) -->

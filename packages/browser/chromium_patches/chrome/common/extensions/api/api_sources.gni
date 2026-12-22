@@ -1,0 +1,12 @@
+diff --git a/chrome/common/extensions/api/api_sources.gni b/chrome/common/extensions/api/api_sources.gni
+index deb0594b58f0bf8e1a4484d7d960d6c8d357d732..52724081f08ced648b29f7e4fe30a5490de84245 100644
+--- a/chrome/common/extensions/api/api_sources.gni
++++ b/chrome/common/extensions/api/api_sources.gni
+@@ -80,6 +80,7 @@ if (enable_extensions) {
+     "autofill_private.idl",
+     "bookmark_manager_private.json",
+     "braille_display_private.webidl",
++    "sumo.idl",
+     "command_line_private.json",
+     "crash_report_private.webidl",
+     "dictation_private.webidl",
