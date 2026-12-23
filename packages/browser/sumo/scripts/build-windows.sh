@@ -29,7 +29,7 @@ OUT_DIR="${OUT_DIR:-out/${SUMO_OUT_NAME:?set SUMO_OUT_NAME (no Chromium tree to 
 OUT_NAME="$(basename "${OUT_DIR}")"
 SUMO_GN="${SUMO_GN:-win-release}"   # packages/browser/sumo/gn/<name>.gn
 SUMO_JOBS="${SUMO_JOBS:-8}"
-SUMO_TARGETS="${SUMO_TARGETS:-chrome chromedriver sumo_notices_unittests sumo_ports_unittests sumo_login_unittests}"
+SUMO_TARGETS="${SUMO_TARGETS:-chrome chromedriver sumo_notices_unittests sumo_ports_unittests sumo_login_unittests sumo_downloads_unittests}"
 GN_ARGS_SRC="${SUMO_REPO}/packages/browser/sumo/gn/${SUMO_GN}.gn"
 mkdir -p "${SUMO_LOGS}"
 TS="$(date '+%Y%m%d-%H%M%S')"
@@ -111,6 +111,7 @@ sumo_agent_extension_id = \"$(cat "${AGENT_ID_FILE}")\""
 fi
 # The installer's version carries the release: MAJOR.<release>.BUILD.PATCH in an official build, MINOR 0 otherwise.
 sumo_set_release_minor "$([[ "${SUMO_OFFICIAL:-0}" == 1 ]] && echo "${SUMO_RELEASE}" || echo 0)"
+CHECK="$(sumo_compile_settings_check "${OUT_DIR}" "${GN_ARGS_NEW}")" || die "${CHECK}" "compile-wide args changed"
 if [[ "$(cat "${OUT_DIR}/args.gn" 2>/dev/null)" != "${GN_ARGS_NEW}" ]]; then printf '%s\n' "${GN_ARGS_NEW}" > "${OUT_DIR}/args.gn"; fi
 say "Running gn gen ${OUT_DIR} with ${SUMO_GN}.gn..."
 gn gen "${OUT_DIR}" >>"${LOG}" 2>&1 || die "gn gen FAILED — see ${LOG}. Not starting the long compile." "gn gen"
@@ -182,6 +183,7 @@ if (( NINJA_RC == 0 )); then
   elif [[ -f "${CHROME}" ]]; then
     SIZE=$(du -h "${CHROME}" | cut -f1)
     say "✓✓ BUILD COMPLETE in ${MINS} min. sumo.exe = ${SIZE}"
+    sumo_compile_settings_save "${OUT_DIR}" "${GN_ARGS_NEW}"
     say "    ${CHROME}"
     printf 'SUCCESS\nduration_min=%s\nchrome_exe=%s\nsize=%s\nsccache=%s\n' "${MINS}" "${CHROME}" "${SIZE}" "${CACHE}" > "${MARKER}"
   else

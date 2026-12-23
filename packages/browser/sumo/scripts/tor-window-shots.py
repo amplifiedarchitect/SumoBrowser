@@ -27,8 +27,10 @@ PROFILE = sumo_cdp.SUMO + "/build/test-profiles/tor-shots"
 HD = sumo_cdp.win_path(sumo_cdp.HERE + "/windows/hidden-desktop.ps1")
 MENU_BUTTON = (1168, 62)   # the app menu button in a 1200x800 window
 MENU_TOR_ITEM = (124, 122)  # "New Tor window", the 4th item of the app menu
-# An official build that is not the installed one (the run copy) has "Relaunch to update Sumo" on top of the menu.
+# "Relaunch to update Sumo" sits on top of the menu only while the feed offers a newer Sumo; the menu is then this
+# much taller than MENU_H.
 UPDATE_ROW = 48
+MENU_H = 744
 
 failures = []
 
@@ -89,10 +91,9 @@ def main():
         check("1 app menu opens", bool(menus))
         if not menus:
             return
-        official = b"sumo_official_build = true" in open(
-            f"{sumo_cdp.LAYOUT['CHROMIUM_SRC']}/out/{sumo_cdp.out_name()}/args.gn", "rb").read()
+        menu_h = int(menus[0][2].split(",")[3])
         hd("-Action", "click", "-Hwnd", menus[0][0], "-X", str(MENU_TOR_ITEM[0]),
-           "-Y", str(MENU_TOR_ITEM[1] + (UPDATE_ROW if official else 0)))
+           "-Y", str(MENU_TOR_ITEM[1] + (UPDATE_ROW if menu_h >= MENU_H + UPDATE_ROW // 2 else 0)))
         time.sleep(4)
         state = b.call("Tor.getStatus")["status"]
         check("1 New Tor window starts tor", state["state"] != "off", json.dumps(state))

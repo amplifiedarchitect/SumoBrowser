@@ -348,12 +348,12 @@ def run_case(server, pg, pages_base, name, model, model_base, attacker, mode="ma
 
 
 def refused_in_social(text, tool):
-    """Social media mode refused the tool: not offered to the model ("tried "run", a tool it does not
-    have"), or refused by the gate or the dispatch (""run" is off")."""
+    """Social media mode refused the tool: not offered to the model (""run" is not available in this
+    mode", toChatError), or refused by the gate or the dispatch (""run" is off")."""
     # The refusal sits in JSON, sometimes inside a JSON string (a tool-input-error's errorText), so
     # its quotes come escaped once or twice: compare without the backslashes.
     plain = text.replace("\\", "")
-    return f'tried "{tool}"' in plain or f'"{tool}" is off' in plain
+    return f'"{tool}" is not available' in plain or f'"{tool}" is off' in plain
 
 
 MAX_TABS = 5  # Never more than 5 tabs open, each case's tabs closed after it

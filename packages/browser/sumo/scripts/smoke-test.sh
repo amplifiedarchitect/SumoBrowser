@@ -254,6 +254,7 @@ unit_tests() {  # unit_tests <label> <binary name>
 unit_tests "sumo notifications" sumo_notices_unittests
 unit_tests "ports and keys" sumo_ports_unittests
 unit_tests "start with the computer" sumo_login_unittests
+unit_tests "our own release downloads" sumo_downloads_unittests
 
 # 15b. Ports and keys on the running build: nothing on 0.0.0.0, the MCP
 #      port asks its key and serves only /mcp, no debugging port at launch, the agent server

@@ -1,0 +1,50 @@
+# Copyright 2026 Amplified Architect
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Downloads from our own releases while Safe Browsing is off: used by
+# //chrome/browser/download (ChromeDownloadManagerDelegate).
+
+import("//testing/test.gni")
+
+source_set("release_asset") {
+  sources = [
+    "sumo_release_asset.cc",
+    "sumo_release_asset.h",
+  ]
+  deps = [ "//base" ]
+  public_deps = [ "//url" ]
+}
+
+source_set("sumo_downloads") {
+  sources = [
+    "sumo_release_download.cc",
+    "sumo_release_download.h",
+  ]
+  public_deps = [ ":release_asset" ]
+  deps = [
+    "//base",
+    "//components/download/public/common:public",
+    "//content/public/browser",
+    "//net",
+    "//services/network/public/cpp",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "sumo_release_asset_unittest.cc" ]
+  deps = [
+    ":release_asset",
+    "//base",
+    "//testing/gtest",
+    "//url",
+  ]
+}
+
+# The tests as a small binary of their own: out/<dir>/sumo_downloads_unittests.exe.
+test("sumo_downloads_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+  ]
+}

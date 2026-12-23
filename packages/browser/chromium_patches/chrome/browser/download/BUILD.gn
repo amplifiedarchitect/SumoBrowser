@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+index ac7f9d9bd05ff70dc29eb8a0c13e7e045203a81a..a4878c4ac46c01ee66a62b62a1db9de2da36d2a3 100644
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -203,6 +203,7 @@ source_set("impl") {
+     "//chrome/browser/safe_browsing",
+     "//chrome/browser/safe_browsing:metrics_collector",
+     "//chrome/browser/signin",
++    "//chrome/browser/sumo_downloads",
+     "//chrome/browser/supervised_user",
+     "//chrome/browser/tab_contents",
+     "//chrome/browser/tab_group_sync",

@@ -143,6 +143,34 @@ sumo_release_number = ${SUMO_RELEASE}
 EOF
 }
 
+# Changing any of these in a built out dir recompiles everything.
+SUMO_COMPILE_WIDE_ARGS="is_official_build is_debug is_component_build symbol_level use_thin_lto is_cfi chrome_pgo_phase
+pgo_data_path optimize_for_size dcheck_always_on target_cpu v8_enable_builtins_optimization"
+
+# Reads "key = value" or "key:value" args.
+sumo_compile_settings() {
+  local k
+  for k in ${SUMO_COMPILE_WIDE_ARGS}; do
+    sed -nE "s/[[:space:]]*#.*$//; s/^[[:space:]]*${k}[[:space:]]*[=:][[:space:]]*(.*[^[:space:]])[[:space:]]*$/${k}=\1/p" <<<"$1"
+  done | sort
+}
+
+# Fails if they differ from the out dir's last full build, unless SUMO_FULL_COMPILE=1.
+sumo_compile_settings_check() {
+  local rec="$1/sumo-compile-settings.txt" now
+  [[ -f "${rec}" ]] || return 0
+  now="$(sumo_compile_settings "$2")"
+  [[ "${now}" == "$(cat "${rec}")" ]] && return 0
+  [[ "${SUMO_FULL_COMPILE:-0}" == 1 ]] && return 0
+  echo "compile-wide args differ from the last finished build in $1: every C++ file would compile again"
+  diff <(cat "${rec}") <(printf '%s\n' "${now}") | sed -n 's/^< /  was: /p; s/^> /  now: /p'
+  echo "build with the recorded args, or set SUMO_FULL_COMPILE=1 for the full compile"
+  return 1
+}
+
+# Call only after a full build succeeds.
+sumo_compile_settings_save() { sumo_compile_settings "$2" > "$1/sumo-compile-settings.txt"; }
+
 # The out dir name follows the tree's Chromium major (Win155, Win159, ...).
 if [[ -z "${SUMO_OUT_NAME:-}" && -f "$CHROMIUM_SRC/chrome/VERSION" ]]; then
   SUMO_OUT_NAME="Win$(awk -F= '/^MAJOR/{print $2}' "$CHROMIUM_SRC/chrome/VERSION")"

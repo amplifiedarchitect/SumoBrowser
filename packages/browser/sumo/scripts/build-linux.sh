@@ -73,6 +73,7 @@ if [[ -s "${AGENT_ID_FILE}" ]]; then
 # Contributor build: the agent CRX is signed with a developer key
 sumo_agent_extension_id = \"$(cat "${AGENT_ID_FILE}")\""
 fi
+CHECK="$(sumo_compile_settings_check "${OUT_DIR}" "${GN_ARGS_NEW}")" || die "${CHECK}" "compile-wide args changed"
 if [[ "$(cat "${OUT_DIR}/args.gn" 2>/dev/null)" != "${GN_ARGS_NEW}" ]]; then printf '%s\n' "${GN_ARGS_NEW}" > "${OUT_DIR}/args.gn"; fi
 gn gen "${OUT_DIR}" >>"${LOG}" 2>&1 || die "gn gen FAILED — see ${LOG}. Not starting the long compile." "gn gen"
 say "✓ gn gen ${OUT_DIR} (${SUMO_GN}.gn)"
@@ -126,4 +127,5 @@ if [[ " ${SUMO_TARGETS} " == *" chrome "* ]]; then
     || die "${OUT_DIR}/SumoServer holds another engine than ${ENGINE}" "stale engine"
 fi
 say "✓✓ BUILD COMPLETE in ${MINS} min: ${CHROMIUM_SRC}/${OUT_DIR}"
+if [[ " ${SUMO_TARGETS} " == *" chrome "* ]]; then sumo_compile_settings_save "${OUT_DIR}" "${GN_ARGS_NEW}"; fi
 printf 'SUCCESS\nduration_min=%s\nout_dir=%s\nsccache=%s\n' "${MINS}" "${OUT_DIR}" "${CACHE}" > "${MARKER}"

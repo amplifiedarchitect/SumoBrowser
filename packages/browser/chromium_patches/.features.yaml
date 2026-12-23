@@ -751,3 +751,10 @@ features:
     description: "feat: closing a tab group that holds a running assistant's tab asks once for the group: Stop task and close, or Keep group; the question is sumo/overlay/chrome/browser/ui/sumo_agent_run/sumo_agent_run_guard.cc (AskBeforeGroupClose), hooked in TabStripModel::CloseAllTabsInGroup"
     files:
       - chrome/browser/ui/tabs/tab_strip_model.cc
+
+  sumo-release-downloads:
+    description: "feat: with Safe Browsing off, a download from one of our own release links (github.com/amplifiedarchitect/{SumoBrowser,SumoServe,SumoAndroid}/releases/download/...) finishes with no warning when its SHA-256 equals the release's published digest; any other result gets Chromium's normal check. The code is sumo/overlay/chrome/browser/sumo_downloads/"
+    files:
+      - chrome/browser/download/BUILD.gn
+      - chrome/browser/download/chrome_download_manager_delegate.cc
+      - chrome/browser/download/chrome_download_manager_delegate.h
