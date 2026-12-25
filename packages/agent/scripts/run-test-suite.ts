@@ -31,6 +31,11 @@ const testSuites = {
       label: 'build script tests',
       argv: [bun, 'run', './scripts/run-bun-test.ts', './scripts/build'],
     },
+    {
+      label: 'build tools tests',
+      cwd: resolve(projectRoot, 'packages/build-server-tools'),
+      argv: [bun, 'run', 'test'],
+    },
   ],
   main: [
     {

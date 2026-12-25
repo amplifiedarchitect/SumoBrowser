@@ -210,6 +210,16 @@ export class PhoneSchedules {
     })
   }
 
+  /** A deleted task: its setting goes, and so do the changes to it that wait for the PC. */
+  forget(jobId: string): Promise<void> {
+    return this.change((state) => {
+      delete state.notify[jobId]
+      state.proposals = state.proposals.filter(
+        (p) => p.editsJobId !== jobId || p.status !== 'waiting',
+      )
+    })
+  }
+
   async notifyOf(jobId: string): Promise<NotifySetting> {
     return (await this.read()).notify[jobId] ?? DEFAULT_NOTIFY
   }

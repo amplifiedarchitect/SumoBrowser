@@ -37,7 +37,11 @@ function app() {
       upsert: async () => {
         throw new Error('unused')
       },
-      remove: async () => false,
+      remove: async (id) => {
+        const before = jobs.length
+        jobs = jobs.filter((j) => j.id !== id)
+        return jobs.length < before
+      },
     },
     runs: {
       list: async () => runs,
@@ -297,6 +301,60 @@ describe('D1: scheduled tasks with a phone', () => {
       deviceId: 'phone-a',
     })
     expect(after.tasks[0].lastRun.remindAt).toBeNull()
+  })
+
+  it('a phone deletes a task of the PC, with the change to it that waited', async () => {
+    const now = Date.now()
+    const id = '5b2c8f9e-1d3a-4c6b-9e7f-0a1b2c3d4e5f'
+    const other = '6c3d9a0f-2e4b-4d7c-8f80-1b2c3d4e5f60'
+    const job = (jobId: string, name: string): ScheduledJobRow => ({
+      id: jobId,
+      name,
+      query: 'news',
+      scheduleType: 'daily',
+      scheduleTime: '08:00',
+      scheduleInterval: null,
+      enabled: true,
+      providerId: null,
+      lastRunAt: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    jobs = [job(id, 'News'), job(other, 'Prices')]
+    const a = app()
+    const change = {
+      name: 'News',
+      query: 'world news',
+      scheduleType: 'daily',
+      scheduleTime: '07:30',
+      jobId: id,
+    }
+    await send(a, 'POST', '/proposals', change, PHONE)
+    await send(a, 'POST', '/proposals', { ...change, jobId: other }, PHONE)
+
+    // A phone SumoLink did not name deletes nothing.
+    const unnamed = { [PHONE_CDP_HEADER]: '41234' }
+    expect(
+      (await send(a, 'DELETE', `/tasks/${id}`, undefined, unnamed)).status,
+    ).toBe(403)
+    expect(jobs).toHaveLength(2)
+
+    expect(
+      (await send(a, 'DELETE', `/tasks/${id}`, undefined, PHONE)).status,
+    ).toBe(200)
+    const inbox = (await (
+      await send(a, 'GET', '/inbox', undefined, PHONE)
+    ).json()) as {
+      tasks: Array<{ id: string }>
+      proposals: Array<{ editsJobId: string }>
+    }
+    expect(inbox.tasks.map((t) => t.id)).toEqual([other])
+    expect(inbox.proposals.map((p) => p.editsJobId)).toEqual([other])
+
+    // Again: it says the task is gone, which an older PC's 404 does not.
+    const again = await send(a, 'DELETE', `/tasks/${id}`, undefined, PHONE)
+    expect(again.status).toBe(404)
+    expect(await again.json()).toMatchObject({ gone: true })
   })
 
   it('a phone cannot change notifications, and a running run is not ready', async () => {

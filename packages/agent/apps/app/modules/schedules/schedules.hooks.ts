@@ -20,6 +20,8 @@ const getAlarmName = (jobId: string) => `scheduled-job-${jobId}`
 export const useScheduledJobsQuery = createQuery<ScheduledJob[]>({
   queryKey: ['scheduled-jobs'],
   fetcher: listScheduledJobs,
+  // A paired phone can delete a job, which no revision announces.
+  refetchInterval: 30_000,
 })
 
 export const useScheduledJobRunsQuery = createQuery<ScheduledJobRun[]>({

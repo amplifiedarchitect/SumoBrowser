@@ -73,6 +73,28 @@ async function bundleProduct(
   stripBuildPaths(bundleDir(product))
 }
 
+/**
+ * `--compile` bundles the minified bundle again. Without --minify Bun renames a parameter `$` to a free-looking
+ * `$<n>` and misses a function of that name declared further down: calls to the function then reach the parameter.
+ */
+export function compileArgs(
+  entrypoint: string,
+  outfile: string,
+  target: BuildTarget,
+  externals: readonly string[] = [],
+): string[] {
+  return [
+    'build',
+    '--compile',
+    '--minify',
+    entrypoint,
+    '--outfile',
+    outfile,
+    `--target=${target.bunTarget}`,
+    ...externals.map((external) => `--external=${external}`),
+  ]
+}
+
 async function compileTarget(
   product: BuildProductDescriptor,
   target: BuildTarget,
@@ -80,17 +102,12 @@ async function compileTarget(
   ci: boolean,
 ): Promise<string> {
   const binaryPath = compiledBinaryPath(product, target)
-  const args = [
-    'build',
-    '--compile',
+  const args = compileArgs(
     bundledEntrypoint(product),
-    '--outfile',
     binaryPath,
-    `--target=${target.bunTarget}`,
-    ...[...(product.bundle?.external ?? [])].map(
-      (external) => `--external=${external}`,
-    ),
-  ]
+    target,
+    product.bundle?.external,
+  )
   await runCommand('bun', args, env)
   await adHocSignMacBinary(target, binaryPath, env)
 

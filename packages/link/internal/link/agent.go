@@ -86,7 +86,7 @@ var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 // agentRoute: the agent routes a phone may call. The files of a folder a chat
 // opened on it (by that folder's token: N2), chats, the conversation list and
 // scheduled tasks (read the list, propose a task the PC must
-// confirm, tick a finished run) only; never providers,
+// confirm, delete a task, tick a finished run) only; never providers,
 // credentials, settings or the desktop's panels.
 func agentRoute(method, path string) bool {
 	seg := strings.Split(strings.Trim(path, "/"), "/")
@@ -98,6 +98,8 @@ func agentRoute(method, path string) bool {
 		return method == http.MethodGet
 	case len(seg) == 2 && seg[0] == "schedules" && seg[1] == "proposals":
 		return method == http.MethodPost
+	case len(seg) == 3 && seg[0] == "schedules" && seg[1] == "tasks" && uuidRE.MatchString(seg[2]):
+		return method == http.MethodDelete
 	case len(seg) == 4 && seg[0] == "schedules" && seg[1] == "runs" &&
 		uuidRE.MatchString(seg[2]) && seg[3] == "answer":
 		return method == http.MethodPost

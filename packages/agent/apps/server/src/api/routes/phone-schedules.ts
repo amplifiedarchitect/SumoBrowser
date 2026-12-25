@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * Sumo: scheduled tasks for a paired phone. A phone (SumoLink's
- * headers) may read the task list, propose a task and answer a finished run;
- * only the PC confirms or declines a proposal and sets notifications.
+ * headers) may read the task list, propose a task, delete one and answer a
+ * finished run; only the PC confirms or declines a proposal and sets
+ * notifications.
  */
 
 import { zValidator } from '@hono/zod-validator'
@@ -123,6 +124,22 @@ export function createPhoneScheduleRoutes(deps: PhoneSchedulesDeps = {}) {
       if (refused) return refused
       const all = await schedules.proposals()
       return c.json({ proposals: all.filter((p) => p.status === 'waiting') })
+    })
+    .delete('/tasks/:jobId', async (c) => {
+      if (phoneOf(c) === '') {
+        return c.json({ error: 'SumoLink did not identify the phone' }, 403)
+      }
+      const jobId = c.req.param('jobId')
+      const removed = await jobs.remove(jobId)
+      await schedules.forget(jobId)
+      if (!removed) {
+        // `gone` tells the phone this 404 from an older PC's missing route.
+        return c.json(
+          { error: 'That task is no longer on the PC', gone: true },
+          404,
+        )
+      }
+      return c.json({ deleted: true })
     })
     .post(
       '/proposals/:id/decide',

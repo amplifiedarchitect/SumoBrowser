@@ -34,9 +34,10 @@ func TestAgentRoutesAllowOnlyChatsAndHistory(t *testing.T) {
 		{"GET", "/conversations"},
 		{"GET", "/conversations/" + convID},
 		{"DELETE", "/conversations/" + convID},
-		// Scheduled tasks: read, propose, tick a finished run.
+		// Scheduled tasks: read, propose, delete, tick a finished run.
 		{"GET", "/schedules/inbox"},
 		{"POST", "/schedules/proposals"},
+		{"DELETE", "/schedules/tasks/" + convID},
 		{"POST", "/schedules/runs/" + convID + "/answer"},
 		// A file of the PC's folder, by that folder's token.
 		{"GET", "/phone-files/0123456789abcdef0123456789abcdef/game/index.html"},
@@ -66,6 +67,11 @@ func TestAgentRoutesAllowOnlyChatsAndHistory(t *testing.T) {
 		{"GET", "/schedules/proposals"},
 		{"POST", "/schedules/proposals/" + convID + "/decide"},
 		{"PUT", "/schedules/notify/job-1"},
+		{"GET", "/schedules/tasks/" + convID},
+		{"PUT", "/schedules/tasks/" + convID},
+		{"DELETE", "/schedules/tasks"},
+		{"DELETE", "/schedules/tasks/not-a-uuid"},
+		{"DELETE", "/schedules/runs/" + convID},
 		{"POST", "/schedules/runs/not-a-uuid/answer"},
 		{"POST", "/scheduled-jobs"},
 	}

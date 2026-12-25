@@ -96,7 +96,8 @@ export const scheduledJobRuns = async () => {
     if (updated) await putScheduledJob(updated)
   }
 
-  const executeScheduledJob = async (jobId: string): Promise<void> => {
+  /** Runs the job; false when it is no longer in the list. */
+  const executeScheduledJob = async (jobId: string): Promise<boolean> => {
     const jobs = await listScheduledJobsOrNull()
     if (jobs === null) {
       throw new Error('Cannot reach the Sumo server to load the job')
@@ -104,7 +105,9 @@ export const scheduledJobRuns = async () => {
 
     const job = jobs.find((each) => each.id === jobId)
     if (!job) {
-      throw new Error(`Job not found: ${jobId}`)
+      // A paired phone deletes a job on the server, which cannot reach alarms.
+      await chrome.alarms.clear(`scheduled-job-${jobId}`)
+      return false
     }
 
     const jobRun = await createJobRun(jobId, 'running')
@@ -143,6 +146,7 @@ export const scheduledJobRuns = async () => {
       runAbortControllers.delete(jobRun.id)
       await updateJobLastRunAt(jobId)
     }
+    return true
   }
 
   let runningMissedJobs = false
@@ -207,7 +211,8 @@ export const scheduledJobRuns = async () => {
   onScheduleMessage('runScheduledJob', async ({ data, sender }) => {
     try {
       if (!isExtensionPage(sender)) throw new Error('Not a Sumo page.')
-      await executeScheduledJob(data.jobId)
+      if (!(await executeScheduledJob(data.jobId)))
+        throw new Error(`Job not found: ${data.jobId}`)
       return { success: true }
     } catch (e) {
       return {

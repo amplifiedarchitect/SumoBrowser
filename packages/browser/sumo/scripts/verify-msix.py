@@ -18,6 +18,9 @@
 Steps 2-6 need the test certificate trusted on this PC (Local Machine, Trusted People): that is one
 admin step, by the PC's owner. Until then they are reported as an INFO line, not run.
 
+With --package FILE (make-msix.py --sign-copy: the Store upload with a test signature) steps 2-6 run on
+that file, under the Store's own name and publisher; it stops if a Sumo from the Store is installed.
+
 Only the test package (the test certificate's publisher) is ever installed or removed; a Sumo from
 the Store has another publisher and is never touched. Prints PASS/FAIL/INFO lines; exits 1 on any FAIL.
 """
@@ -28,6 +31,8 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
+from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sumo_cdp  # noqa: E402
@@ -132,15 +137,38 @@ def set_pref(pg, name, on):
                                  f"{'true' if on else 'false'}, ok => r(ok)))")
 
 
-def main():
-    # 1. Pack and sign.
+def packed():
+    """Step 1: the build packed and signed; its path, or None."""
     r = subprocess.run([sys.executable, os.path.join(HERE, "make-msix.py")], capture_output=True, text=True,
                        errors="replace", timeout=1800)
     found = re.findall(r"^package \(\d+ MB\): (.+\.msix)$", r.stdout, re.M)
     if not check("1 make-msix.py packs and signs the build", r.returncode == 0 and len(found) == 1
                  and "signed with the test certificate" in r.stdout, (r.stderr or r.stdout)[-300:].strip()):
+        return None
+    return found[0]
+
+
+def store_copy(package):
+    """Step 1 for the Store upload's signed copy: its identity becomes the one under test."""
+    global NAME, PUBLISHER, CER
+    with zipfile.ZipFile(package) as z:
+        signed = "AppxSignature.p7x" in z.namelist()
+        identity = ElementTree.fromstring(z.read("AppxManifest.xml")).find("{*}Identity")
+    NAME, PUBLISHER = identity.get("Name"), identity.get("Publisher")
+    CER = sumo_cdp.SUMO + "/sigs/sumo-msix-store-test.cer"
+    if not check("1 the Store upload's copy is signed", signed, f"{NAME}, {PUBLISHER}"):
+        return None
+    installed = test_package()
+    if installed and installed.get("SignatureKind") == "Store":
+        check("1 no Sumo from the Store on this PC", False, installed["PackageFullName"])
+        return None
+    return package
+
+
+def main():
+    package = store_copy(sys.argv[2]) if sys.argv[1:2] == ["--package"] else packed()
+    if not package:
         return
-    package = found[0]
     print(f"INFO package: {os.path.basename(package)}", flush=True)
 
     if not certificate_trusted():

@@ -16,6 +16,9 @@ package has one, off until Sumo's own setting turns it on (sumo_store.cc), into 
   python3 make-msix.py --name N --publisher "CN=..." --publisher-display-name P --sign none
                                             the Store upload: the three identity values from
                                             Partner Center; Microsoft signs it after review
+  python3 make-msix.py --sign-copy FILE     a copy of that upload, signed for a test on this PC with a
+                                            certificate of the upload's own publisher name: only the
+                                            signature differs from the file Microsoft gets
 
 The test certificate (CN=Amplified Architect Sumo Test) lives in the current user's certificate
 store, its private key not exportable; its public half goes to $SUMO/sigs/ (gitignored). Installing
@@ -31,6 +34,8 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -120,7 +125,8 @@ def stage(build, layout, version):
             dest = config.get(section, option).replace("\\", "/").rstrip("/")
             dest = os.path.join(layout, dest.replace("@", "", 1).lstrip("/"))
             for src in glob.glob(os.path.join(build, option.replace("\\", "/"))):
-                if os.path.isdir(src):
+                # A helper the build moved aside while it ran (sumo-paths.sh) is no part of Sumo.
+                if os.path.isdir(src) or src.endswith(".sumo-old"):
                     continue
                 os.makedirs(dest, exist_ok=True)
                 shutil.copy(src, os.path.join(dest, os.path.basename(src)))
@@ -282,15 +288,36 @@ def run(cmd, what):
     return r.stdout
 
 
-def test_certificate(cer):
+def test_certificate(cer, subject=TEST_PUBLISHER):
     """This PC's test certificate (made once): its thumbprint; the public half written to cer."""
     out = run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-               "-File", win_path(CERT_PS1), "-Subject", TEST_PUBLISHER,
+               "-File", win_path(CERT_PS1), "-Subject", subject,
                "-CerPath", win_path(cer)], "test certificate")
     thumb = out.strip().splitlines()[-1].strip() if out.strip() else ""
     if not re.fullmatch(r"[0-9A-F]{40}", thumb):
         die(f"no certificate thumbprint from {CERT_PS1}: {out[-500:]}")
     return thumb
+
+
+def sign(package, cer, subject=TEST_PUBLISHER):
+    os.makedirs(os.path.dirname(cer), exist_ok=True)
+    thumb = test_certificate(cer, subject)
+    run([sdk_tool("signtool.exe"), "sign", "/fd", "SHA256", "/s", "My", "/sha1", thumb, "/q",
+         win_path(package)], "signtool sign")
+    print(f"signed with the test certificate {thumb} ({cer})")
+
+
+def sign_copy(upload):
+    """The unsigned Store upload, copied and signed under its own publisher name."""
+    with zipfile.ZipFile(upload) as z:
+        if "AppxSignature.p7x" in z.namelist():
+            die(f"{upload} is signed already")
+        xml = z.read("AppxManifest.xml")
+    publisher = ElementTree.fromstring(xml).find("{*}Identity").get("Publisher")
+    package = re.sub(r"(-unsigned)?\.msix$", "-store-test.msix", upload)
+    shutil.copyfile(upload, package)
+    sign(package, os.path.join(SUMO, "sigs/sumo-msix-store-test.cer"), publisher)
+    print(f"package ({os.path.getsize(package) / 2**20:.0f} MB): {package}")
 
 
 def main():
@@ -302,7 +329,10 @@ def main():
     ap.add_argument("--publisher", default=TEST_PUBLISHER)
     ap.add_argument("--publisher-display-name", default="Amplified Architect")
     ap.add_argument("--sign", choices=["test", "none"], default="test")
+    ap.add_argument("--sign-copy", metavar="FILE", help="sign a test copy of this unsigned Store upload")
     args = ap.parse_args()
+    if args.sign_copy:
+        return sign_copy(args.sign_copy)
     if args.sign != "none" and args.publisher != TEST_PUBLISHER:
         die("--sign test signs as the test certificate: keep the test publisher, or --sign none")
 
@@ -322,7 +352,7 @@ def main():
     print(f"layout: {files} files from {build} (Chromium {chromium}) + {icons} icons, package version {version}")
 
     variants = [("", args.publisher, True) if args.sign == "test" else ("-unsigned", args.publisher, False)]
-    for suffix, publisher, sign in variants:
+    for suffix, publisher, signed in variants:
         package = os.path.join(args.out, f"Sumo-{version}-x64{suffix}.msix")
         if os.path.exists(package):
             os.remove(package)
@@ -331,13 +361,8 @@ def main():
         make_pri(pri_root, layout)
         run([sdk_tool("makeappx.exe"), "pack", "/o", "/h", "SHA256", "/d", win_path(layout),
              "/p", win_path(package)], "makeappx pack")
-        if sign:
-            cer = os.path.join(SUMO, "sigs/sumo-msix-test.cer")
-            os.makedirs(os.path.dirname(cer), exist_ok=True)
-            thumb = test_certificate(cer)
-            run([sdk_tool("signtool.exe"), "sign", "/fd", "SHA256", "/s", "My", "/sha1", thumb, "/q",
-                 win_path(package)], "signtool sign")
-            print(f"signed with the test certificate {thumb} ({cer})")
+        if signed:
+            sign(package, os.path.join(SUMO, "sigs/sumo-msix-test.cer"))
         print(f"package ({os.path.getsize(package) / 2**20:.0f} MB): {package}")
     shutil.rmtree(layout, ignore_errors=True)
     shutil.rmtree(pri_root, ignore_errors=True)
