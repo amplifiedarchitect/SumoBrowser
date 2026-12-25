@@ -99,9 +99,6 @@ class Context:
     source_sha: str = ""
     resume_state: Any = None
 
-    # Third party pins
-    SPARKLE_VERSION: str = "2.7.0"
-
     artifact_registry: ArtifactRegistry = field(init=False)
     env: EnvConfig = field(init=False)
 
@@ -203,14 +200,6 @@ class Context:
     def get_download_resources_config(self) -> Path:
         """Get download resources configuration file"""
         return join_paths(self.get_config_dir(), "download_resources.yaml")
-
-    def get_sparkle_dir(self) -> Path:
-        """Get Sparkle directory"""
-        return join_paths(self.chromium_src, "third_party", "sparkle")
-
-    def get_sparkle_url(self) -> str:
-        """Get Sparkle download URL"""
-        return f"https://github.com/sparkle-project/Sparkle/releases/download/{self.SPARKLE_VERSION}/Sparkle-{self.SPARKLE_VERSION}.tar.xz"
 
     def get_entitlements_dir(self) -> Path:
         """Get entitlements directory"""

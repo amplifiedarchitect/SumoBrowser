@@ -44,6 +44,8 @@ export function pageSignals(session: BrowserSession): PageSignals | undefined {
 
 export interface ToolResultMetadata {
   tabId?: number
+  /** Sumo: the size, in CSS pixels, of the view a screenshot shows. */
+  view?: { width: number; height: number }
 }
 
 export interface ToolResult {
@@ -61,6 +63,7 @@ export class ToolResponse {
   private content: ContentItem[] = []
   private hasError = false
   private structured: unknown
+  private metadata: ToolResultMetadata | undefined
   private postActions: PostAction[] = []
   private postActionTimeoutMs: number
 
@@ -99,6 +102,9 @@ export class ToolResponse {
   appendResult(result: ToolResult): void {
     this.content.push(...result.content)
     if (result.isError) this.hasError = true
+    if (result.metadata) {
+      this.metadata = { ...this.metadata, ...result.metadata }
+    }
     if ('structuredContent' in result) {
       if (isRecord(result.structuredContent)) {
         this.data(result.structuredContent)
@@ -285,6 +291,7 @@ export class ToolResponse {
       ...(this.structured !== undefined && {
         structuredContent: this.structured,
       }),
+      ...(this.metadata && { metadata: this.metadata }),
     }
   }
 }

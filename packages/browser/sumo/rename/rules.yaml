@@ -366,9 +366,6 @@ images:
     - packages/agent/apps/app/public/**
     - packages/agent/apps/app/assets/**
     - packages/agent/apps/app-onboard/public/**
-  allow:
-    - file: packages/browser/resources/sumo/icons/mac/Assets.car
-      why: compiled macOS asset catalog (rebuilding it needs Xcode; Sumo ships Windows only)
 
 # Brand colors, taken from the wrestler art in the Amplified Architect palette
 # (in place of BrowserOS's red-orange):
@@ -430,12 +427,6 @@ tests:
 # Seen by users or agents and NOT renamed, with the reason. `--check` reports everything
 # else. Each entry: file (glob), match (regex on the line), why.
 allow:
-  - file: packages/browser/chromium_patches/components/os_crypt/common/keychain_password_mac*.mm
-    match: 'Safe Storage|kDefaultAccountName|GetAccountName'
-    why: macOS keychain item names are stored data (Sumo ships Windows only); tier 2 migrates them
-  - file: packages/browser/chromium_patches/chrome/browser/mac/sparkle_glue.mm
-    match: 'cdn\.browseros\.com/appcast'
-    why: macOS Sparkle appcast endpoints (Sumo ships Windows only)
   - file: packages/browser/chromium_patches/**
     match: '^\s*email: "'
     why: traffic-annotation contact (internal metadata, never shown)

@@ -9,6 +9,7 @@
 #   build_sumo_agent.sh --sign DIR OUT  only sign an unpacked extension DIR into OUT (the update test's newer CRX)
 #   build_sumo_agent.sh --server   also compile the agent server (Windows and Linux) and
 #                                  stage it where bos_build's copy step reads it
+#   build_sumo_agent.sh --server-only  the agent server alone (SUMO_SERVER_TARGETS), the staged extension stays
 #
 # Run it after editing agent sources, or on a clean chromium tree, BEFORE the
 # chromium build: gn fails fast if the CRX is missing. Reproduces the signed
@@ -19,12 +20,14 @@
 set -euo pipefail
 
 BUILD_SERVER=0
+BUILD_EXTENSION=1
 SIGN_DIR=""; SIGN_OUT=""
 if [ "${1:-}" = "--sign" ]; then SIGN_DIR="${2:?--sign DIR OUT}"; SIGN_OUT="${3:?--sign DIR OUT}"; shift 3; fi
 for arg in "$@"; do
   case "$arg" in
     --server) BUILD_SERVER=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --server-only) BUILD_SERVER=1; BUILD_EXTENSION=0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "✗ unknown argument: $arg"; exit 2 ;;
   esac
 done
@@ -113,25 +116,28 @@ PY
 }
 if [ -n "$SIGN_DIR" ]; then sign_crx "$SIGN_DIR" "$SIGN_OUT"; exit 0; fi
 
-echo "[1/3] building agent extension (wxt, production)…"
+if (( BUILD_EXTENSION )); then
+  echo "[1/3] building agent extension (wxt, production)…"
 
-cd "$APP"
-rm -rf "$DIST"
-# Error reporting stays off: an empty DSN makes Sentry a no-op, and no Sentry
-# auth token means no source-map upload. Set here so a stray value in the
-# calling shell can never end up in the bundle. (Sumo has no analytics.)
-env VITE_PUBLIC_SENTRY_DSN= SENTRY_AUTH_TOKEN= \
-    nice -n 15 bun run build
-[ -f "$DIST/manifest.json" ] || { echo "✗ no manifest at $DIST"; exit 1; }
+  cd "$APP"
+  rm -rf "$DIST"
+  # Error reporting stays off: an empty DSN makes Sentry a no-op, and no Sentry
+  # auth token means no source-map upload. Set here so a stray value in the
+  # calling shell can never end up in the bundle. (Sumo has no analytics.)
+  env VITE_PUBLIC_SENTRY_DSN= SENTRY_AUTH_TOKEN= \
+      nice -n 15 bun run build
+  [ -f "$DIST/manifest.json" ] || { echo "✗ no manifest at $DIST"; exit 1; }
 
-echo "[2/3] signing CRX3 with $( (( DEV )) && echo "the developer key ($EXT_ID)" || echo "our key" )…"
-mkdir -p "$BUNDLE"
-rm -f "$BUNDLE"/*.crx "$BUNDLE/extension_id"
-sign_crx "$DIST" "$BUNDLE/$EXT_ID.crx"
-(( DEV )) && echo "$EXT_ID" > "$BUNDLE/extension_id"
+  echo "[2/3] signing CRX3 with $( (( DEV )) && echo "the developer key ($EXT_ID)" || echo "our key" )…"
+  mkdir -p "$BUNDLE"
+  rm -f "$BUNDLE"/*.crx "$BUNDLE/extension_id"
+  sign_crx "$DIST" "$BUNDLE/$EXT_ID.crx"
+  (( DEV )) && echo "$EXT_ID" > "$BUNDLE/extension_id"
 
-echo "  -> $BUNDLE/$EXT_ID.crx"
-dist_check "$BUNDLE/$EXT_ID.crx"
+  cp "$APP/dist/THIRD_PARTY_LICENSES.txt" "$BUNDLE/"   # for the browser's license page
+  echo "  -> $BUNDLE/$EXT_ID.crx"
+  dist_check "$BUNDLE/$EXT_ID.crx"
+fi
 
 # use_check TARGET PROGRAM — starts the compiled server and uses it as Sumo and a phone do; a FAIL
 # stops the build. The tests run the source, and compiling can break a correct source. The program
@@ -174,13 +180,15 @@ if [ "$BUILD_SERVER" = 1 ]; then
 else
   echo "[3/3] server skipped (pass --server to compile it)"
 fi
-echo "[+] building the onboarding page bundle from source (upstream downloads it)…"
-# Copied into chrome/browser/sumo/onboarding/resources by sumo/prep.py
-# (copy_resources.yaml "Browser Onboarding Resources", required).
-(cd "$AGENT_ROOT" && nice -n 15 bun scripts/build/app-onboard.ts --ci)
-ONBOARD_STAGE="$REPO/packages/browser/resources/binaries/sumo_onboarding"
-rm -rf "$ONBOARD_STAGE" && mkdir -p "$ONBOARD_STAGE"
-cp -r "$AGENT_ROOT/dist/prod/app-onboard/universal/resources" "$ONBOARD_STAGE/resources"
-echo "  -> $ONBOARD_STAGE/resources"
-dist_check "$ONBOARD_STAGE/resources"
+if (( BUILD_EXTENSION )); then
+  echo "[+] building the onboarding page bundle from source (upstream downloads it)…"
+  # Copied into chrome/browser/sumo/onboarding/resources by sumo/prep.py
+  # (copy_resources.yaml "Browser Onboarding Resources", required).
+  (cd "$AGENT_ROOT" && nice -n 15 bun scripts/build/app-onboard.ts --ci)
+  ONBOARD_STAGE="$REPO/packages/browser/resources/binaries/sumo_onboarding"
+  rm -rf "$ONBOARD_STAGE" && mkdir -p "$ONBOARD_STAGE"
+  cp -r "$AGENT_ROOT/dist/prod/app-onboard/universal/resources" "$ONBOARD_STAGE/resources"
+  echo "  -> $ONBOARD_STAGE/resources"
+  dist_check "$ONBOARD_STAGE/resources"
+fi
 echo "done"

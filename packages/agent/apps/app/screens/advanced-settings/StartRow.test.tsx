@@ -11,16 +11,20 @@ import { describe, expect, it } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { StartRow } from './StartRow'
+import { StartRow, SUMO_LINK_START_TIP_MAC } from './StartRow'
 import { readStartBlocked } from './sumo-link.helpers'
 
-function render(start: boolean, blocked: boolean) {
+function render(start: boolean, blocked: boolean, tray = true, isMac = false) {
   const client = new QueryClient()
-  client.setQueryData(['sumo-link-tray-on-close'], true)
+  client.setQueryData(['sumo-link-tray-on-close'], tray)
   client.setQueryData(['sumo-link-start-at-login'], start)
   client.setQueryData(['sumo-link-start-blocked'], blocked)
   return renderToStaticMarkup(
-    createElement(QueryClientProvider, { client }, createElement(StartRow)),
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(StartRow, { isMac }),
+    ),
   )
 }
 
@@ -43,6 +47,11 @@ describe('StartRow', () => {
     expect(render(true, false)).toContain('aria-checked="true"')
     expect(render(false, false)).toContain('aria-checked="false"')
     expect(render(true, false)).not.toContain('startup apps')
+  })
+
+  it('needs the tray, but on a Mac', () => {
+    expect(render(true, false, false)).toBe('')
+    expect(render(true, false, false, true)).toContain(SUMO_LINK_START_TIP_MAC)
   })
 
   it('shows off and the way out while Windows keeps it off', () => {

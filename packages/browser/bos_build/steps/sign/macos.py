@@ -11,12 +11,12 @@ import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional
 
 from ...core.context import Context
 from ...core.step import Step, ValidationError, step
 from ...lib.env import EnvConfig
-from ...lib.notarization import notarytool_wait_args
+from ...lib.notarization import notarize
 from ...products.server_binaries import (
     ServerBundle,
     all_server_bundles,
@@ -24,7 +24,6 @@ from ...products.server_binaries import (
     server_bundles_for_product,
 )
 from ...lib.utils import (
-    IS_MACOS,
     log_error,
     log_info,
     log_success,
@@ -574,12 +573,7 @@ def unlock_keychain(env: Optional[EnvConfig] = None) -> None:
     "sign_macos",
     phase="sign",
     platforms=("macos",),
-    env=(
-        "MACOS_CERTIFICATE_NAME",
-        "PROD_MACOS_NOTARIZATION_APPLE_ID",
-        "PROD_MACOS_NOTARIZATION_TEAM_ID",
-        "PROD_MACOS_NOTARIZATION_PWD",
-    ),
+    env=("MACOS_CERTIFICATE_NAME",),
 )
 class MacOSSignModule(Step):
     produces = ["signed_app"]
@@ -606,17 +600,9 @@ class MacOSSignModule(Step):
             )
 
         try:
-            compiled_team_id = _product_release_team_id(ctx)
-            configured_team_id = ctx.env.macos_notarization_team_id or ""
-            if configured_team_id != compiled_team_id:
-                raise RuntimeError(
-                    "Notarization team does not match product release branding: "
-                    f"expected {compiled_team_id}, got "
-                    f"{configured_team_id or '<missing>'}"
-                )
             validate_browser_passkey_profile(
                 decode_provisioning_profile(profile_path),
-                compiled_team_id,
+                _product_release_team_id(ctx),
                 ctx.product.mac_bundle_id(ctx.build_type),
             )
         except RuntimeError as exc:
@@ -635,9 +621,8 @@ class MacOSSignModule(Step):
         log_info("=" * 70)
 
         app_path = ctx.get_app_path()
-        env_ok, env_vars = check_environment(ctx.env)
-        if not env_ok:
-            raise RuntimeError("Signing environment not configured")
+        keychain_path = get_macos_keychain_path(ctx.env)
+        team_id = _product_release_team_id(ctx)
         unlock_keychain(ctx.env)
 
         self._verify_server_resources(app_path, ctx)
@@ -645,13 +630,13 @@ class MacOSSignModule(Step):
         self._clear_extended_attributes(app_path)
         self._sign_all_components(
             app_path,
-            env_vars["certificate_name"],
+            ctx.env.macos_certificate_name,
             ctx,
-            env_vars["keychain_path"],
-            env_vars["team_id"],
+            keychain_path,
+            team_id,
         )
-        self._verify_signature(app_path, ctx, env_vars["team_id"])
-        self._notarize(app_path, env_vars, ctx)
+        self._verify_signature(app_path, ctx, team_id)
+        self._notarize(app_path, ctx, keychain_path)
 
         ctx.artifact_registry.add("signed_app", app_path)
         log_success("Application signed and notarized successfully")
@@ -703,7 +688,7 @@ class MacOSSignModule(Step):
         app_path: Path,
         certificate_name: str,
         ctx: Context,
-        keychain_path: str = "",
+        keychain_path: Optional[Path] = None,
         team_id: str = "",
     ) -> None:
         if not sign_all_components(
@@ -711,7 +696,7 @@ class MacOSSignModule(Step):
             certificate_name,
             ctx.root_dir,
             ctx,
-            Path(keychain_path) if keychain_path else None,
+            keychain_path,
             team_id,
         ):
             raise RuntimeError("Failed to sign all components")
@@ -722,87 +707,18 @@ class MacOSSignModule(Step):
         if not verify_signature(app_path, ctx, team_id):
             raise RuntimeError("Signature verification failed")
 
-    def _notarize(self, app_path: Path, env_vars: Dict[str, str], ctx: Context) -> None:
-        keychain_path = env_vars.get("keychain_path", "")
-        if not notarize_app(
-            app_path,
-            ctx.root_dir,
-            env_vars,
-            ctx,
-            Path(keychain_path) if keychain_path else None,
-        ):
-            raise RuntimeError("Notarization failed")
-
-
-def check_signing_environment(env: Optional[EnvConfig] = None) -> bool:
-    """Check if all required environment variables are set for signing (early check)
-
-    Args:
-        env: Optional EnvConfig instance. If not provided, creates a new one.
-    """
-    # Only check on macOS
-    if not IS_MACOS():
-        return True
-
-    if env is None:
-        env = EnvConfig()
-
-    missing = []
-
-    if not env.macos_certificate_name:
-        missing.append("MACOS_CERTIFICATE_NAME")
-    if not env.macos_notarization_apple_id:
-        missing.append("PROD_MACOS_NOTARIZATION_APPLE_ID")
-    if not env.macos_notarization_team_id:
-        missing.append("PROD_MACOS_NOTARIZATION_TEAM_ID")
-    if not env.macos_notarization_password:
-        missing.append("PROD_MACOS_NOTARIZATION_PWD")
-
-    if missing:
-        log_error("❌ Signing requires macOS environment variables!")
-        log_error(f"Missing environment variables: {', '.join(missing)}")
-        log_error("Please set all required environment variables before signing.")
-        return False
-
-    return True
-
-
-def check_environment(env: Optional[EnvConfig] = None) -> Tuple[bool, Dict[str, str]]:
-    """Check if all required environment variables are set
-
-    Args:
-        env: Optional EnvConfig instance. If not provided, creates a new one.
-    """
-    if env is None:
-        env = EnvConfig()
-
-    env_vars = {
-        "certificate_name": env.macos_certificate_name or "",
-        "apple_id": env.macos_notarization_apple_id or "",
-        "team_id": env.macos_notarization_team_id or "",
-        "notarization_pwd": env.macos_notarization_password or "",
-        "keychain_path": str(get_macos_keychain_path(env) or ""),
-        "keychain_profile": "notarytool-profile",
-    }
-
-    missing = []
-    for key, value in env_vars.items():
-        if key in {"keychain_path", "keychain_profile"}:
-            continue
-        if not value:
-            env_name = {
-                "certificate_name": "MACOS_CERTIFICATE_NAME",
-                "apple_id": "PROD_MACOS_NOTARIZATION_APPLE_ID",
-                "team_id": "PROD_MACOS_NOTARIZATION_TEAM_ID",
-                "notarization_pwd": "PROD_MACOS_NOTARIZATION_PWD",
-            }[key]
-            missing.append(env_name)
-
-    if missing:
-        log_error(f"Required environment variables not set: {', '.join(missing)}")
-        return False, env_vars
-
-    return True, env_vars
+    def _notarize(
+        self, app_path: Path, ctx: Context, keychain_path: Optional[Path]
+    ) -> None:
+        """Notarize the app itself: the update copy and the DMG both carry its ticket."""
+        archive = ctx.get_notarization_zip()
+        run_command(
+            ["ditto", "-c", "-k", "--keepParent", str(app_path), str(archive)]
+        )
+        try:
+            notarize(archive, app_path, [], keychain_path)
+        finally:
+            archive.unlink()
 
 
 SUMO_HELPER_FOLDERS = ("SumoTor", "SumoLink")
@@ -1521,262 +1437,3 @@ def verify_signature(
 
     log_success("Signature verification passed")
     return True
-
-
-def notarize_app(
-    app_path: Path,
-    root_dir: Path,
-    env_vars: Dict[str, str],
-    ctx: Optional[Context] = None,
-    keychain_path: Optional[Path] = None,
-) -> bool:
-    """Notarize the application"""
-    log_info("\n📤 Preparing for notarization...")
-
-    # Create zip for notarization
-    notarize_zip = (
-        ctx.get_notarization_zip() if ctx else join_paths(root_dir, "notarize.zip")
-    )
-    if notarize_zip.exists():
-        notarize_zip.unlink()
-
-    run_command(["ditto", "-c", "-k", "--keepParent", str(app_path), str(notarize_zip)])
-    log_success("Archive created for notarization")
-
-    # Store credentials
-    log_info("🔑 Storing notarization credentials...")
-    profile = env_vars.get("keychain_profile", "notarytool-profile")
-    store_cmd = [
-        "xcrun",
-        "notarytool",
-        "store-credentials",
-        profile,
-        "--apple-id",
-        env_vars["apple_id"],
-        "--team-id",
-        env_vars["team_id"],
-        "--password",
-        env_vars["notarization_pwd"],
-    ]
-    if keychain_path:
-        store_cmd.extend(["--keychain", str(keychain_path)])
-    store_result = run_command(store_cmd, check=False)
-
-    if keychain_path and store_result.returncode != 0:
-        log_error("Failed to store notarization credentials in configured keychain")
-        notarize_zip.unlink(missing_ok=True)
-        return False
-
-    # Submit for notarization — if store-credentials failed, pass creds
-    # directly to avoid depending on the keychain profile.
-    log_info("📤 Submitting application for notarization (this may take a while)...")
-    use_keychain_profile = store_result.returncode == 0
-    if use_keychain_profile:
-        submit_cmd = [
-            "xcrun",
-            "notarytool",
-            "submit",
-            str(notarize_zip),
-            "--keychain-profile",
-            profile,
-            *notarytool_wait_args(),
-        ]
-        if keychain_path:
-            submit_cmd.extend(["--keychain", str(keychain_path)])
-    else:
-        log_warning("Keychain profile unavailable — passing credentials directly")
-        submit_cmd = [
-            "xcrun",
-            "notarytool",
-            "submit",
-            str(notarize_zip),
-            "--apple-id",
-            env_vars["apple_id"],
-            "--team-id",
-            env_vars["team_id"],
-            "--password",
-            env_vars["notarization_pwd"],
-            *notarytool_wait_args(),
-        ]
-    result = run_command(submit_cmd, check=False)
-
-    log_info(result.stdout)
-    if result.stderr:
-        log_error(result.stderr)
-
-    if result.returncode != 0:
-        log_error("Notarization submission failed")
-        return False
-
-    # Check if accepted
-    if "status: Accepted" not in result.stdout:
-        log_error("App notarization failed - status was not 'Accepted'")
-        # Try to extract submission ID for debugging
-        for line in result.stdout.split("\n"):
-            if "id:" in line:
-                submission_id = line.split("id:")[1].strip().split()[0]
-                log_info(
-                    f'Get detailed logs with: xcrun notarytool log {submission_id} --keychain-profile "{profile}"'
-                )
-                break
-        return False
-
-    log_success("App notarization successful - status: Accepted")
-
-    # Staple the ticket
-    log_info("📎 Stapling notarization ticket to application...")
-    result = run_command(["xcrun", "stapler", "staple", str(app_path)], check=False)
-
-    if result.returncode != 0:
-        log_error("Failed to staple notarization ticket!")
-        return False
-
-    log_success("Notarization ticket stapled successfully")
-
-    # Clean up
-    notarize_zip.unlink()
-
-    # Verify notarization
-    log_info("\n🔍 Verifying notarization status...")
-
-    # Check Gatekeeper
-    result = run_command(["spctl", "-a", "-vvv", str(app_path)], check=False)
-
-    if result.returncode != 0:
-        log_error("Gatekeeper check failed!")
-        return False
-
-    # Validate stapling
-    result = run_command(["xcrun", "stapler", "validate", str(app_path)], check=False)
-
-    if result.returncode != 0:
-        log_error("Stapler validation failed!")
-        return False
-
-    log_success("Notarization and stapling verification passed")
-    return True
-
-
-def sign_app(ctx: Context, create_dmg: bool = True) -> bool:
-    """Main signing function that uses BuildContext from bos_build.py"""
-    log_info("=" * 70)
-    log_info(f"🚀 Starting signing process for {ctx.product.display_name}...")
-    log_info("=" * 70)
-
-    # Error tracking similar to bash script
-    error_count = 0
-    error_messages = []
-
-    def track_error(msg: str):
-        nonlocal error_count
-        error_count += 1
-        error_messages.append(f"ERROR {error_count}: {msg}")
-        log_error(msg)
-
-    # Check environment
-    env_ok, env_vars = check_environment(ctx.env if ctx else None)
-    if not env_ok:
-        return False
-    unlock_keychain(ctx.env if ctx else None)
-    keychain_path = (
-        Path(env_vars["keychain_path"]) if env_vars["keychain_path"] else None
-    )
-
-    # Setup app path
-    app_path = ctx.get_app_path()
-
-    # Setup DMG path if needed
-    dmg_path = None
-    if create_dmg:
-        dmg_dir = ctx.get_dist_dir()
-        dmg_name = ctx.get_artifact_name("dmg")
-        dmg_path = join_paths(dmg_dir, dmg_name)
-
-    # Verify app exists
-    if not app_path.exists():
-        log_error(f"App not found at: {app_path}")
-        return False
-
-    problems = verify_server_resources_bundle(app_path, ctx.chromium_src, ctx.product.id)
-    if problems:
-        log_error(
-            "App bundle does not match staged server resources "
-            "(signing a stale build?):"
-        )
-        for problem in problems:
-            log_error(f"  {problem}")
-        return False
-
-    try:
-        # Clear extended attributes
-        log_info("🧹 Clearing extended attributes...")
-        run_command(["xattr", "-cs", str(app_path)])
-
-        # Sign all components
-        if not sign_all_components(
-            app_path,
-            env_vars["certificate_name"],
-            ctx.root_dir,
-            ctx,
-            keychain_path,
-            env_vars["team_id"],
-        ):
-            return False
-
-        # Verify signature
-        if not verify_signature(app_path, ctx, env_vars["team_id"]):
-            return False
-
-        # Notarize app
-        if not notarize_app(app_path, ctx.root_dir, env_vars, ctx, keychain_path):
-            return False
-
-        # Create and notarize DMG if requested
-        if create_dmg:
-            print("\n" + "=" * 70)
-            log_info("📦 Creating and notarizing DMG package")
-            log_info("=" * 70)
-
-            from ..package.macos import create_signed_notarized_dmg
-
-            # Find pkg-dmg tool
-            pkg_dmg_path = ctx.get_pkg_dmg_path()
-
-            # Create, sign, and notarize DMG
-            if dmg_path and not create_signed_notarized_dmg(
-                app_path=app_path,
-                dmg_path=dmg_path,
-                certificate_name=env_vars["certificate_name"],
-                volume_name=ctx.product.mac.dmg_volume_name,
-                pkg_dmg_path=pkg_dmg_path,
-                keychain_profile=env_vars["keychain_profile"],
-                keychain_path=keychain_path,
-                notarization_env=env_vars,
-            ):
-                log_error("DMG creation/notarization failed")
-                return False
-
-    except Exception as e:
-        track_error(f"Unexpected error: {e}")
-        import traceback
-
-        traceback.print_exc()
-        error_count += 1  # For the exception itself
-
-    # Summary report (similar to bash script)
-    log_info("=" * 70)
-    if error_count > 0:
-        log_error(f"Process completed with {error_count} errors:")
-        for msg in error_messages:
-            log_error(f"  {msg}")
-        log_error("Review the errors above and address them before distribution.")
-        if create_dmg:
-            log_warning(f"Final DMG created at: {dmg_path} (may have issues)")
-        return False
-    else:
-        log_success("Process completed successfully!")
-        if create_dmg:
-            log_info(f"Final DMG created at: {dmg_path}")
-        log_info("The application is properly signed, notarized, and packaged.")
-        log_info("=" * 70)
-    return error_count == 0

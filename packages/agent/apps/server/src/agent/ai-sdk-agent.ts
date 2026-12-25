@@ -43,6 +43,7 @@ import {
   serializesReasoningContent,
 } from './provider-factory'
 import { buildAgentReasoningConfig } from './reasoning-config'
+import { namesRelativePoints, withRelativePoints } from './relative-points'
 import {
   buildViewScreenshotTool,
   type KeptScreenshot,
@@ -351,9 +352,12 @@ export class AiSdkAgent {
       // Sumo: every screenshot of this chat, by number, for the life of the
       // session; only the newest goes to the model (screenshot-history.ts).
       const keptScreenshots = new Map<number, KeptScreenshot>()
+      const browserTools = namesRelativePoints(config.resolvedConfig.model)
+        ? await withRelativePoints(internalMcp.tools)
+        : internalMcp.tools
       const tools = gateTools(
         {
-          ...internalMcp.tools,
+          ...browserTools,
           ...externalMcpTools,
           ...filesystemTools,
           ...buildNudgeToolSet({ handOff: config.handOff }),

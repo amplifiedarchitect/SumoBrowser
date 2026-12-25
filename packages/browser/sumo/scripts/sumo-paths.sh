@@ -40,7 +40,8 @@ SUMO_LOCAL_ENV="${SUMO_LOCAL_ENV:-$(dirname "$SUMO_REPO")/sumo-local.env}"
 SUMO="${SUMO:-$(dirname "$SUMO_REPO")}"
 SUMO_LOGS="${SUMO_LOGS:-$SUMO/logs}"
 SUMO_BUILD="${SUMO_BUILD:-$HOME/sumo-build}"
-CHROMIUM_ROOT="${CHROMIUM_ROOT:-$SUMO_BUILD/chromium-src}"
+[[ $(uname) == Darwin ]] && _tree=chromium-src.noindex || _tree=chromium-src    # Spotlight skips a .noindex folder
+CHROMIUM_ROOT="${CHROMIUM_ROOT:-$SUMO_BUILD/$_tree}"
 CHROMIUM_SRC="${CHROMIUM_SRC:-$CHROMIUM_ROOT/src}"
 SUMO_PREP_STAMP=$CHROMIUM_ROOT/.sumo-prep.ok      # prep fingerprint of THIS tree (prep-stamp.sh)
 export SUMO_BRAVE_CORE="${SUMO_BRAVE_CORE:-$SUMO_BUILD/brave-core}"   # Shields vendor source (stage-shields.sh)
@@ -51,6 +52,9 @@ DEPOT_TOOLS="${DEPOT_TOOLS:-$SUMO/depot_tools}"
 SUMO_TOOLCHAIN_DIR="${SUMO_TOOLCHAIN_DIR:-$SUMO/build/toolchain}"
 SUMO_RUN_DIR="${SUMO_RUN_DIR:-$SUMO/build/run}"
 SUMO_TOOLS="${SUMO_TOOLS:-$SUMO_BUILD/tools}"
+SUMO_UV_VERSION=0.11.3   # Python and its packages on the Mac (sync-chromium-mac.sh)
+SUMO_UV_MAC_SHA256=b0e05e0b43a000fdc2132ee3f3400ba5dee427bc2337d3ec4eb8cf4f3d5722af
+SUMO_UV="${SUMO_UV:-$SUMO_TOOLS/uv}"
 SUMO_SCCACHE_VERSION=v0.18.0
 SUMO_SCCACHE_SHA256=45f1447fbe231e3037bde351ef70677dd212216c8d62ae7ca409fecc4d6acc89
 SUMO_SCCACHE_TARBALL="${SUMO_SCCACHE_TARBALL:-$SUMO/cache/downloads/sccache-$SUMO_SCCACHE_VERSION/sccache-$SUMO_SCCACHE_VERSION-x86_64-unknown-linux-musl.tar.gz}"
@@ -105,7 +109,7 @@ sumo_binary_version() {
 # release n is MAJOR.n.BUILD.PATCH; every other build is MAJOR.0.BUILD.PATCH. Written only when it changes.
 sumo_set_release_minor() {
   local f="${CHROMIUM_SRC}/chrome/VERSION" n="${1:?release number}"
-  grep -qx "MINOR=$n" "$f" || sed -i "s/^MINOR=.*/MINOR=$n/" "$f"
+  grep -qx "MINOR=$n" "$f" || perl -i -pe "s/^MINOR=.*/MINOR=$n/" "$f"   # perl: sed -i differs on a Mac
 }
 
 # sumo_release_tree_clean: a numbered release is built only from committed code, so its tag is what ships. The build
@@ -141,6 +145,20 @@ sumo_update_public_key = "${SUMO_UPDATE_PUBLIC_KEY}"
 sumo_notices_public_keys = [ "${SUMO_NOTICES_PUBLIC_KEYS/,/\", \"}" ]
 sumo_release_number = ${SUMO_RELEASE}
 EOF
+}
+
+# sumo_gn_args <file.gn>: a build's GN args: the file, the official build's (SUMO_OFFICIAL=1), and a contributor's
+# agent extension ID (build_sumo_agent.sh without Sumo's key signs the CRX with a developer key).
+sumo_gn_args() {
+  local official id_file="${SUMO_REPO}/packages/browser/resources/binaries/sumo_agent/extension_id"
+  cat "$1"
+  if [[ "${SUMO_OFFICIAL:-0}" == 1 ]]; then
+    official="$(sumo_official_gn_args)" || return 1
+    printf '%s\n' "${official}"
+  fi
+  if [[ -s "${id_file}" ]]; then
+    printf '# Contributor build: the agent CRX is signed with a developer key\nsumo_agent_extension_id = "%s"\n' "$(cat "${id_file}")"
+  fi
 }
 
 # Changing any of these in a built out dir recompiles everything.

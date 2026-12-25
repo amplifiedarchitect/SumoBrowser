@@ -187,14 +187,22 @@ const ACTING_FAMILIES: ReadonlyArray<{ control: RegExp; asks: RegExp }> = [
   },
 ]
 
+/** A search box's own button ("Submit Search", "Send search"): it looks something up and acts for nobody. */
+const SEARCH_BUTTON =
+  /^(?:submit|send|start|run)?\s*(?:site\s+)?search(?:\s+(?:button|query|submit))?$/i
+
+/** The day a stay ends, in a travel calendar ("Select as checkout date", "Check-out day"): not a payment. */
+const STAY_DATE = /\bcheck-?\s?out\s+(?:date|day|time)\b/gi
+
 /** Auto: a click on a control named like an action. Undefined = an ordinary control. */
 export function autoActingClick(
   scope: TaskScope,
   name: string | undefined,
   where: string,
 ): AutoVerdict | undefined {
-  if (!name) return undefined
-  const family = ACTING_FAMILIES.find((f) => f.control.test(name))
+  if (!name || SEARCH_BUTTON.test(name.trim())) return undefined
+  const acting = name.replace(STAY_DATE, '')
+  const family = ACTING_FAMILIES.find((f) => f.control.test(acting))
   if (!family) return undefined
   if (family.asks.test(scope.message)) return allow
   return refuse(

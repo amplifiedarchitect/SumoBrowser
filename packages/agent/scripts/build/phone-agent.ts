@@ -18,9 +18,8 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { wasmBinaryPlugin } from '@sumo/build-server-tools'
+import { thirdPartyLicenses, wasmBinaryPlugin } from '@sumo/build-server-tools'
 import type { BunPlugin } from 'bun'
-import { thirdPartyLicenses } from './phone-agent/licenses'
 
 const { values } = parseArgs({ options: { out: { type: 'string' } } })
 if (!values.out) {

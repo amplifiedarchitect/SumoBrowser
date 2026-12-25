@@ -1,0 +1,45 @@
+Name: Tor
+Short Name: tor
+URL: https://www.torproject.org/
+Version: N/A
+License: BSD-3-Clause
+License File: //chrome/browser/sumo_tor/bin/LICENSE-tor.txt
+Shipped: yes
+Security Critical: yes
+
+Description:
+Private windows with Tor and SumoLink run the Tor Project's own build (the expert bundle), unchanged;
+fetch-tor.sh stages it with the license texts of what it contains, listed below.
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: libevent (in Tor)
+Short Name: libevent
+URL: https://libevent.org/
+Version: N/A
+License: BSD-3-Clause
+License File: //chrome/browser/sumo_tor/bin/LICENSE-libevent.txt
+Shipped: yes
+Security Critical: yes
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: OpenSSL (in Tor)
+Short Name: openssl
+URL: https://www.openssl.org/
+Version: N/A
+License: Apache-2.0
+License File: //chrome/browser/sumo_tor/bin/LICENSE-openssl.txt
+Shipped: yes
+Security Critical: yes
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: lyrebird (Tor's bridges)
+Short Name: lyrebird
+URL: https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird
+Version: N/A
+License: BSD-2-Clause
+License File: //chrome/browser/sumo_tor/bin/LICENSE-lyrebird.txt
+Shipped: yes
+Security Critical: yes

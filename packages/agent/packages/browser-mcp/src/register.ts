@@ -4,4 +4,4 @@ export type {
   BrowserToolExecutor,
   BrowserToolRegistrationOptions,
 } from './tools/register'
-export { registerBrowserTools } from './tools/register'
+export { registerBrowserTools, VIEW_META_KEY } from './tools/register'

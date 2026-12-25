@@ -2,6 +2,7 @@ import type { ScreenshotCaptureOptions } from '@sumo/browser-core/core/screensho
 import type { ProtocolApi } from '@sumo/cdp-protocol/protocol-api'
 import { z } from 'zod/v4'
 import { defineTool } from './framework'
+import { imageSize } from './image-size'
 
 const DEFAULT_SCREENSHOT_FORMAT = 'jpeg'
 const DEFAULT_SCREENSHOT_QUALITY = 80
@@ -22,8 +23,8 @@ function screenshotQuality(format: ScreenshotFormat, quality?: number) {
 }
 
 /**
- * How much smaller than the view's device pixels the picture is (undefined: as
- * captured). The whole view, never cropped, taken as it is on screen and scaled
+ * How much smaller than the view's device pixels the picture is (no scale: as
+ * captured), and the screen's density. The whole view, never cropped, taken as it is on screen and scaled
  * on this side. Never a clip: Chromium lays the page out again at a clip's
  * scale while it takes the picture, and on a phone the page visibly shrank at
  * every screenshot.
@@ -31,7 +32,7 @@ function screenshotQuality(format: ScreenshotFormat, quality?: number) {
 async function buildScreenshotScale(
   session: ProtocolApi,
   target?: ScreenshotSize,
-): Promise<number | undefined> {
+): Promise<{ scale?: number; density: number }> {
   const metrics = await session.Page.getLayoutMetrics()
   const viewport = metrics.cssLayoutViewport ?? metrics.layoutViewport
   // Sumo: one image pixel per CSS pixel: the size the page is laid out at. On a
@@ -54,7 +55,7 @@ async function buildScreenshotScale(
       ? target.height / viewport.clientHeight
       : 1,
   )
-  return scale < 1 ? scale : undefined
+  return scale < 1 ? { scale, density } : { density }
 }
 
 /** "Screenshot of play2048.co, 18:52": the page's site and the local time. */
@@ -105,13 +106,26 @@ export const screenshot = defineTool({
     }
     const quality = screenshotQuality(args.format, args.quality)
     if (quality !== undefined) captureOptions.quality = quality
+    let pixelsPerCssPixel: number | undefined
     if (!fullPage) {
       const { session } = await ctx.session.pages.getSession(args.page)
-      const scale = await buildScreenshotScale(session, args.size)
+      const { scale, density } = await buildScreenshotScale(session, args.size)
       if (scale !== undefined) captureOptions.scale = scale
+      pixelsPerCssPixel = density * (scale ?? 1)
     }
 
     const result = await ctx.session.screenshot(args.page, captureOptions)
+    const bytes = Buffer.from(result.data, 'base64')
+    // Sumo: the size of the view the picture shows, in CSS pixels, for a model
+    // that names its points as parts of the picture (apps/server relative-points.ts).
+    const pixels = pixelsPerCssPixel ? imageSize(bytes) : undefined
+    const view =
+      pixels && pixelsPerCssPixel
+        ? {
+            width: Math.round(pixels.width / pixelsPerCssPixel),
+            height: Math.round(pixels.height / pixelsPerCssPixel),
+          }
+        : undefined
     return {
       content: [
         // Sumo: the agent keeps older screenshots out of the model's view and
@@ -125,11 +139,12 @@ export const screenshot = defineTool({
       structuredContent: {
         page: args.page,
         format: args.format,
-        bytes: Buffer.from(result.data, 'base64').length,
+        bytes: bytes.length,
         ...(result.annotations.length > 0 && {
           annotations: result.annotations,
         }),
       },
+      ...(view && { metadata: { view } }),
     }
   },
 })

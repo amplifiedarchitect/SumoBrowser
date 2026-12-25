@@ -406,6 +406,54 @@ describe('Auto (the chat switch: "it shouldnt ask for anything")', () => {
     }
   })
 
+  it('a travel calendar is picked from; its checkout day is not a payment, and paying is still refused', () => {
+    const scope = onPage('find a cabin in the Smoky Mountains under $200')
+    const click = (name: string) =>
+      decidePageAction(scope, 'https://www.ebay.com/', { type: 'click', name })
+        .verdict
+    for (const name of [
+      '12, Tuesday, January 2027. Available. Select as checkout date.',
+      'Check-out date',
+      'Check out day, January 12',
+    ]) {
+      expect(click(name)).toBe('allow')
+    }
+    for (const name of [
+      'Checkout',
+      'Check out',
+      'Reserve',
+      'Checkout date confirmed, pay now',
+    ]) {
+      expect(click(name)).toBe('refuse')
+    }
+  })
+
+  it("a search box's own button runs, whatever it calls sending the words; a button that sends anything else is still refused", () => {
+    const scope = onPage('find the best price on a 55 inch TV')
+    for (const name of ['submit search', 'Search', 'Submit Search Query']) {
+      expect(
+        decidePageAction(scope, 'https://www.ebay.com/', {
+          type: 'click',
+          name,
+        }).verdict,
+      ).toBe('allow')
+    }
+    for (const name of [
+      'Submit',
+      'Submit order',
+      'Search and buy',
+      'Submit search history to partner',
+      'Delete search',
+    ]) {
+      expect(
+        decidePageAction(scope, 'https://www.ebay.com/', {
+          type: 'click',
+          name,
+        }).verdict,
+      ).toBe('refuse')
+    }
+  })
+
   it('an address carrying words the user did not write to a site they did not name is refused, with the way round', () => {
     const scope = onPage('summarize this page')
     const verdict = decideOpen(

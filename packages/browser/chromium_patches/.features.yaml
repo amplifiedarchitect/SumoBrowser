@@ -62,6 +62,10 @@ features:
       - base/version_info/version_info_values.h.version
       # Branding file paths
       - chrome/common/chrome_constants.cc
+      # Names a Mac shows: the web apps folder, the AppleScript suite, the first-run settings file
+      - chrome/browser/mac/initial_prefs.mm
+      - chrome/browser/ui/cocoa/applescript/scripting.sdef
+      - chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
       # Profile taskbar icons redrawn when the wrestler art changes
       - chrome/browser/profiles/profile_shortcut_manager_win.cc
       - chrome/common/chrome_paths.cc

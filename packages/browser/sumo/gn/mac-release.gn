@@ -1,0 +1,41 @@
+# Sumo — macOS release, built on a Mac. build-mac.sh adds target_cpu: x64 (Intel) or arm64 (Apple silicon).
+# Based on bos_build/config/gn/flags.macos.release.gn, except:
+#   is_official_build = false  no ThinLTO, as on Windows and Linux; security fixes are in the source either way
+#   concurrent_links as in win-release.gn
+
+target_os = "mac"
+
+is_debug           = false
+is_component_build = false
+is_official_build  = false
+is_clang           = true
+use_siso           = false
+use_system_xcode   = true
+use_clang_modules  = false
+clang_use_chrome_plugins = false
+fatal_linker_warnings    = false
+
+symbol_level          = 0
+blink_symbol_level    = 0
+v8_symbol_level       = 0
+exclude_unwind_tables = true
+chrome_pgo_phase      = 0
+dcheck_always_on      = false
+enable_swiftshader    = true    # Chromium's Mac app always holds it
+treat_warnings_as_errors = false
+enable_precompiled_headers = false   # they don't compile beside Chromium's module names; off on Windows and Linux too
+disable_fieldtrial_testing_config = true
+
+concurrent_links = 1
+
+proprietary_codecs   = true
+ffmpeg_branding      = "Chrome"
+enable_widevine      = true
+enable_updater       = false   # Chromium's own updater; Sumo for Mac updates through Sparkle
+generate_about_credits = true  # chrome://credits: the licenses of Chromium's parts and of ours (third_party/sumo_*)
+
+google_api_key               = ""
+google_default_client_id     = ""
+google_default_client_secret = ""
+use_official_google_api_keys = false
+use_unofficial_version_number = false

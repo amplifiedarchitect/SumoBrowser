@@ -1,0 +1,11 @@
+Name: Sparkle
+Short Name: sparkle
+URL: https://sparkle-project.org/
+Version: 2.11.1
+License: MIT
+License File: LICENSE
+Shipped: yes
+Security Critical: yes
+
+Description:
+Sumo for Mac's updater. fetch-sparkle.sh stages the framework, unchanged, with its license.

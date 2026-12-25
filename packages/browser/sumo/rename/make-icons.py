@@ -9,10 +9,12 @@ sumo/rename/assets/sumo-logo-1024.png. Deterministic: rerunning gives the same b
 
   PNG        resized (Lanczos); *_mono / *_white variants are white silhouettes
   ICO        the same size list the file had
-  ICNS       macOS app/document icons (Sumo ships Windows only; kept consistent anyway)
+  ICNS       macOS app/document icons
   XPM        Linux 32px icon (palette, transparent background)
   SVG        the 256 px PNG embedded (product_logo.svg, product_logo_animation.svg)
-  Assets.car compiled macOS asset catalog: cannot be rebuilt here (needs Xcode); left as is
+  Assets.car the icon a Mac shows, compiled from Assets.xcassets on a Mac, not here:
+             xcrun actool Assets.xcassets --compile <out> --platform macosx --minimum-deployment-target 12.0 \
+               --app-icon AppIcon --output-partial-info-plist <out>/info.plist
 
 Usage: python3 make-icons.py [--check]   (--check: exit 1 if any file would change)
 """

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { BrowserSession } from '@sumo/browser-core/core/session'
-import { registerBrowserTools } from '@sumo/browser-mcp/register'
+import { registerBrowserTools, VIEW_META_KEY } from '@sumo/browser-mcp/register'
 import { BROWSER_TOOLS } from '@sumo/browser-mcp/registry'
 
 type RegisteredHandler = (
@@ -141,6 +141,64 @@ describe('registerBrowserTools', () => {
       message: 'MCP browser tool completed',
       meta: expect.objectContaining({ hasStructuredContent: false }),
     })
+  })
+
+  it("says the size of a screenshot's view in _meta, in CSS pixels, for a chat without structured content", async () => {
+    const viewport = (clientWidth: number, clientHeight: number) => ({
+      pageX: 0,
+      pageY: 0,
+      clientWidth,
+      clientHeight,
+    })
+    const scales: Array<number | undefined> = []
+    const session = {
+      pages: {
+        getInfo: () => undefined,
+        // A 125% screen: the page is 1536 wide, 16 of them its scrollbar.
+        getSession: async () => ({
+          session: {
+            Page: {
+              getLayoutMetrics: async () => ({
+                layoutViewport: viewport(1900, 1181),
+                cssLayoutViewport: viewport(1520, 945),
+              }),
+            },
+          },
+        }),
+      },
+      screenshot: async (_page: number, options: { scale?: number }) => {
+        scales.push(options.scale)
+        const scale = options.scale ?? 1
+        const png = Buffer.alloc(24)
+        png.write('PNG', 1)
+        png.writeUInt32BE(Math.round(1920 * scale), 16)
+        png.writeUInt32BE(Math.round(1181 * scale), 20)
+        return {
+          data: png.toString('base64'),
+          mimeType: 'image/png',
+          annotations: [],
+        }
+      },
+    } as unknown as BrowserSession
+    const fake = createFakeServer()
+    registerBrowserTools(
+      fake.server as never,
+      session,
+      {},
+      { includeStructuredContent: false },
+    )
+    const shoot = async (args: Record<string, unknown>) =>
+      (await fake.handlers.get('screenshot')?.({ page: 1, ...args })) as {
+        _meta?: Record<string, unknown>
+      }
+
+    const whole = await shoot({})
+    expect(whole).not.toHaveProperty('structuredContent')
+    expect(whole._meta?.[VIEW_META_KEY]).toEqual({ width: 1536, height: 945 })
+    const small = await shoot({ size: { width: 760 } })
+    expect(small._meta?.[VIEW_META_KEY]).toEqual({ width: 1536, height: 946 })
+    expect(scales).toEqual([0.8, 0.5])
+    expect((await shoot({ fullPage: true }))._meta).toBeUndefined()
   })
 
   it('keeps schema-declared run structured in both modes', async () => {

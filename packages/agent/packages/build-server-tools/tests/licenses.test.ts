@@ -8,7 +8,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { packageRoot, thirdPartyLicenses } from './licenses'
+import { packageRoot, thirdPartyLicenses } from '../src/licenses'
 
 async function pkg(
   dir: string,
@@ -20,7 +20,7 @@ async function pkg(
   if (license) await writeFile(join(dir, 'LICENSE.md'), license)
 }
 
-describe('the phone agent bundle licenses', () => {
+describe('the licenses of a bundle', () => {
   it('finds the package a bundled file belongs to', () => {
     expect(packageRoot('apps/server/src/main.ts')).toBeNull()
     expect(packageRoot('node_modules/hono/dist/index.js')).toBe(

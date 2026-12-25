@@ -5,18 +5,18 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, List, Dict
+from typing import Optional, List
 from ...core.step import Step, ValidationError, step
 from ...core.context import Context
-from ...lib.notarization import notarytool_wait_args
+from ...lib.notarization import notarize
 from ...lib.utils import (
     run_command,
     log_info,
     log_error,
     log_success,
-    log_warning,
     IS_MACOS,
 )
+from ..sign.macos import get_macos_keychain_path
 
 
 @dataclass(frozen=True)
@@ -81,12 +81,9 @@ class MacOSPackageModule(Step):
         else:
             log_info("  Using plain disk image (no DMG art for this product)")
 
+        self._create_dmg(app_path, dmg_path, pkg_dmg_path, ctx, appearance)
         if ctx.artifact_registry.has("signed_app"):
-            self._create_signed_notarized_dmg(
-                app_path, dmg_path, pkg_dmg_path, ctx, appearance
-            )
-        else:
-            self._create_dmg(app_path, dmg_path, pkg_dmg_path, ctx, appearance)
+            self._sign_and_notarize(dmg_path, ctx)
 
         ctx.artifact_registry.add("dmg", dmg_path)
         log_success(f"DMG created: {dmg_name}")
@@ -108,38 +105,16 @@ class MacOSPackageModule(Step):
         ):
             raise RuntimeError("Failed to create DMG")
 
-    def _create_signed_notarized_dmg(
-        self,
-        app_path: Path,
-        dmg_path: Path,
-        pkg_dmg_path: Path,
-        ctx: Context,
-        appearance: Optional[DmgAppearance] = None,
-    ) -> None:
-        from ..sign.macos import check_environment
-
-        env_ok, env_vars = check_environment(ctx.env)
-        if not env_ok:
-            raise ValidationError("Signing environment not configured")
-
-        certificate_name = env_vars["certificate_name"]
-        keychain_profile = env_vars.get("keychain_profile", "notarytool-profile")
-        keychain_path = (
-            Path(env_vars["keychain_path"]) if env_vars.get("keychain_path") else None
-        )
-
-        if not create_signed_notarized_dmg(
-            app_path,
+    def _sign_and_notarize(self, dmg_path: Path, ctx: Context) -> None:
+        keychain_path = get_macos_keychain_path(ctx.env)
+        if not sign_dmg(dmg_path, ctx.env.macos_certificate_name, keychain_path):
+            raise RuntimeError("Failed to sign DMG")
+        notarize(
             dmg_path,
-            certificate_name,
-            ctx.product.mac.dmg_volume_name,
-            pkg_dmg_path,
-            keychain_profile,
+            dmg_path,
+            ["-t", "open", "--context", "context:primary-signature"],
             keychain_path,
-            env_vars,
-            appearance,
-        ):
-            raise RuntimeError("Failed to create signed and notarized DMG")
+        )
 
 
 def create_dmg(
@@ -325,165 +300,6 @@ def sign_dmg(
     except Exception as e:
         log_error(f"Failed to sign DMG: {e}")
         return False
-
-
-def notarize_dmg(
-    dmg_path: Path,
-    keychain_profile: str = "notarytool-profile",
-    keychain_path: Optional[Path] = None,
-    notarization_env: Optional[Dict[str, str]] = None,
-) -> bool:
-    """Notarize a DMG file"""
-    log_info(f"\n📤 Notarizing DMG: {dmg_path.name}")
-
-    if not dmg_path.exists():
-        log_error(f"DMG not found at: {dmg_path}")
-        return False
-
-    try:
-        # Submit for notarization
-        log_info("📤 Submitting DMG for notarization (this may take a while)...")
-        submit_cmd = [
-            "xcrun",
-            "notarytool",
-            "submit",
-            str(dmg_path),
-            "--keychain-profile",
-            keychain_profile,
-            *notarytool_wait_args(),
-        ]
-        if keychain_path:
-            submit_cmd.extend(["--keychain", str(keychain_path)])
-        result = run_command(submit_cmd, check=False)
-
-        if (
-            result.returncode != 0
-            and not keychain_path
-            and notarization_env is not None
-        ):
-            log_warning("Keychain profile unavailable — passing credentials directly")
-            result = run_command(
-                [
-                    "xcrun",
-                    "notarytool",
-                    "submit",
-                    str(dmg_path),
-                    "--apple-id",
-                    notarization_env["apple_id"],
-                    "--team-id",
-                    notarization_env["team_id"],
-                    "--password",
-                    notarization_env["notarization_pwd"],
-                    *notarytool_wait_args(),
-                ],
-                check=False,
-            )
-
-        log_info(result.stdout)
-        if result.stderr:
-            log_error(result.stderr)
-
-        if result.returncode != 0:
-            log_error("DMG notarization submission failed")
-            return False
-
-        # Check if accepted
-        if "status: Accepted" not in result.stdout:
-            log_error("DMG notarization failed - status was not 'Accepted'")
-            # Try to extract submission ID for debugging
-            for line in result.stdout.split("\n"):
-                if "id:" in line:
-                    submission_id = line.split("id:")[1].strip().split()[0]
-                    log_info(
-                        f'Get detailed logs with: xcrun notarytool log {submission_id} --keychain-profile "{keychain_profile}"'
-                    )
-                    break
-            return False
-
-        log_success("DMG notarization successful - status: Accepted")
-
-        # Staple the ticket
-        log_info("📎 Stapling notarization ticket to DMG...")
-        result = run_command(["xcrun", "stapler", "staple", str(dmg_path)], check=False)
-
-        if result.returncode != 0:
-            log_error("Failed to staple notarization ticket to DMG")
-            return False
-
-        log_success("DMG notarization ticket stapled successfully")
-
-        # Verify stapling
-        log_info("🔍 Verifying DMG stapling...")
-        result = run_command(
-            ["xcrun", "stapler", "validate", str(dmg_path)], check=False
-        )
-
-        if result.returncode != 0:
-            log_error("DMG stapling verification failed")
-            return False
-
-        log_success("DMG stapling verification successful")
-
-        # Final security assessment
-        log_info("🔍 Performing final security assessment...")
-        result = run_command(
-            [
-                "spctl",
-                "-a",
-                "-vvv",
-                "-t",
-                "open",
-                "--context",
-                "context:primary-signature",
-                str(dmg_path),
-            ],
-            check=False,
-        )
-
-        if result.returncode != 0:
-            log_error("Final security assessment failed")
-            return False
-
-        log_success("Final security assessment passed")
-        return True
-
-    except Exception as e:
-        log_error(f"Unexpected error during DMG notarization: {e}")
-        return False
-
-
-def create_signed_notarized_dmg(
-    app_path: Path,
-    dmg_path: Path,
-    certificate_name: str,
-    volume_name: str = "Sumo",
-    pkg_dmg_path: Optional[Path] = None,
-    keychain_profile: str = "notarytool-profile",
-    keychain_path: Optional[Path] = None,
-    notarization_env: Optional[Dict[str, str]] = None,
-    appearance: Optional[DmgAppearance] = None,
-) -> bool:
-    """Create, sign, and notarize a DMG in one go"""
-    log_info("=" * 70)
-    log_info("📦 Creating signed and notarized DMG package")
-    log_info("=" * 70)
-
-    # Create DMG
-    if not create_dmg(app_path, dmg_path, volume_name, pkg_dmg_path, appearance):
-        return False
-
-    # Sign DMG
-    if not sign_dmg(dmg_path, certificate_name, keychain_path):
-        return False
-
-    # Notarize DMG
-    if not notarize_dmg(dmg_path, keychain_profile, keychain_path, notarization_env):
-        return False
-
-    log_info("=" * 70)
-    log_success(f"DMG package ready: {dmg_path}")
-    log_info("=" * 70)
-    return True
 
 
 def package_universal(contexts: List[Context]) -> bool:

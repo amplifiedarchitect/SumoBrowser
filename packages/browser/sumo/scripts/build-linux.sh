@@ -55,24 +55,12 @@ say "✓ $(sccache --version)"
 # --- gn gen ------------------------------------------------------------------------
 [[ -f "${GN_ARGS_SRC}" ]] || die "GN args missing: ${GN_ARGS_SRC}" "no gn args"
 mkdir -p "${OUT_DIR}"
-GN_ARGS_NEW="$(cat "${GN_ARGS_SRC}")"
 # The official build (SUMO_OFFICIAL=1): what Sumo updates by itself (the assistant, its extension, the Shields lists)
 # is on. The browser itself updates through apt or the AppImage's update file: enable_sumo_updater is Windows only.
-if [[ "${SUMO_OFFICIAL:-0}" == 1 ]]; then
-  OFFICIAL_ARGS="$(sumo_official_gn_args 2>>"${LOG}")" || die "official build: $(tail -1 "${LOG}")" "official args"
-  GN_ARGS_NEW="${GN_ARGS_NEW}
-${OFFICIAL_ARGS}"
-fi
+GN_ARGS_NEW="$(sumo_gn_args "${GN_ARGS_SRC}" 2>>"${LOG}")" || die "official build: $(tail -1 "${LOG}")" "official args"
 # The version carries the release, as on Windows: MAJOR.<release>.BUILD.PATCH in an official build, MINOR 0 otherwise.
 # The assistant's updates ask for a browser version (minBrowserVersion), and apt orders the packages by it.
 sumo_set_release_minor "$([[ "${SUMO_OFFICIAL:-0}" == 1 ]] && echo "${SUMO_RELEASE}" || echo 0)"
-# A contributor's agent CRX (build_sumo_agent.sh without Sumo's key) carries its developer key's ID.
-AGENT_ID_FILE="${SUMO_REPO}/packages/browser/resources/binaries/sumo_agent/extension_id"
-if [[ -s "${AGENT_ID_FILE}" ]]; then
-  GN_ARGS_NEW="${GN_ARGS_NEW}
-# Contributor build: the agent CRX is signed with a developer key
-sumo_agent_extension_id = \"$(cat "${AGENT_ID_FILE}")\""
-fi
 CHECK="$(sumo_compile_settings_check "${OUT_DIR}" "${GN_ARGS_NEW}")" || die "${CHECK}" "compile-wide args changed"
 if [[ "$(cat "${OUT_DIR}/args.gn" 2>/dev/null)" != "${GN_ARGS_NEW}" ]]; then printf '%s\n' "${GN_ARGS_NEW}" > "${OUT_DIR}/args.gn"; fi
 gn gen "${OUT_DIR}" >>"${LOG}" 2>&1 || die "gn gen FAILED — see ${LOG}. Not starting the long compile." "gn gen"

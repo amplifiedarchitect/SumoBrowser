@@ -7,23 +7,17 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 from unittest import mock
 
 import yaml
 
 from ...core.context import Context
 from ...lib.testing import MockSumoRoot
-from ...core.products import get_product_descriptor
-from ...lib.notarization import NOTARYTOOL_WAIT_TIMEOUT
 from . import macos as macos_module
 from .macos import (
     SERVER_RESOURCES_SOURCE_REL,
     MacOSSignModule,
-    check_environment,
     find_components_to_sign,
-    notarize_app,
     sign_component,
     unlock_keychain,
     verify_server_resources_bundle,
@@ -306,21 +300,6 @@ class MacOSKeychainSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Configured keychain not found"):
             unlock_keychain(env)
 
-    def test_check_environment_exposes_configured_keychain(self):
-        env = _env(
-            macos_certificate_name="Developer ID Application",
-            macos_notarization_apple_id="dev@example.com",
-            macos_notarization_team_id="TEAMID1234",
-            macos_notarization_password="notary-password",
-            macos_keychain_path="/tmp/sumo-ci.keychain-db",
-        )
-
-        ok, values = check_environment(env)
-
-        self.assertTrue(ok)
-        self.assertEqual(values["keychain_path"], "/tmp/sumo-ci.keychain-db")
-        self.assertEqual(values["keychain_profile"], "notarytool-profile")
-
     def test_sign_component_passes_fingerprint_and_keychain_to_codesign(self):
         with tempfile.TemporaryDirectory() as tmp:
             component = Path(tmp) / "tool"
@@ -344,110 +323,28 @@ class MacOSKeychainSelectionTest(unittest.TestCase):
             self.assertIn("--keychain", calls[0])
             self.assertEqual(calls[0][calls[0].index("--keychain") + 1], str(keychain))
 
-    def test_notarize_app_uses_configured_keychain_for_profile(self):
+    def test_notarize_uploads_a_zip_of_the_app_and_removes_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             app_path = Path(tmp) / "Sumo.app"
-            app_path.mkdir()
-            keychain = Path(tmp) / "ci.keychain-db"
-            calls = []
+            archive = Path(tmp) / "notarize.zip"
+            ctx = mock.Mock()
+            ctx.get_notarization_zip.return_value = archive
 
             def run(cmd, cwd=None, check=True):
-                calls.append(cmd)
-                if cmd[0] == "ditto":
-                    Path(cmd[-1]).write_text("zip")
-                if cmd[:3] == ["xcrun", "notarytool", "submit"]:
-                    return _completed(cmd, stdout="status: Accepted\n")
+                Path(cmd[-1]).write_text("zip")
                 return _completed(cmd)
 
-            env_vars = {
-                "apple_id": "dev@example.com",
-                "team_id": "TEAMID1234",
-                "notarization_pwd": "notary-password",
-                "keychain_profile": "notarytool-profile",
-            }
+            with (
+                mock.patch.object(macos_module, "run_command", run),
+                mock.patch.object(
+                    macos_module, "notarize", side_effect=RuntimeError("refused")
+                ) as notarize,
+                self.assertRaisesRegex(RuntimeError, "refused"),
+            ):
+                macos_module.MacOSSignModule()._notarize(app_path, ctx, None)
 
-            with mock.patch.object(macos_module, "run_command", run):
-                self.assertTrue(
-                    notarize_app(app_path, Path(tmp), env_vars, keychain_path=keychain)
-                )
-
-            store = next(c for c in calls if c[:3] == ["xcrun", "notarytool", "store-credentials"])
-            submit = next(c for c in calls if c[:3] == ["xcrun", "notarytool", "submit"])
-            for cmd in (store, submit):
-                self.assertIn("--keychain", cmd)
-                self.assertEqual(cmd[cmd.index("--keychain") + 1], str(keychain))
-            self.assertEqual(
-                submit[submit.index("--timeout") + 1],
-                NOTARYTOOL_WAIT_TIMEOUT,
-            )
-
-    def test_notarize_app_bounds_direct_credentials_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            app_path = Path(tmp) / "Sumo.app"
-            app_path.mkdir()
-            calls = []
-
-            def run(cmd, cwd=None, check=True):
-                calls.append(cmd)
-                if cmd[0] == "ditto":
-                    Path(cmd[-1]).write_text("zip")
-                    return _completed(cmd)
-                if cmd[:3] == ["xcrun", "notarytool", "store-credentials"]:
-                    return _completed(cmd, returncode=1)
-                if cmd[:3] == ["xcrun", "notarytool", "submit"]:
-                    return _completed(cmd, stdout="status: Accepted\n")
-                return _completed(cmd)
-
-            env_vars = {
-                "apple_id": "dev@example.com",
-                "team_id": "TEAMID1234",
-                "notarization_pwd": "notary-password",
-                "keychain_profile": "notarytool-profile",
-            }
-
-            with mock.patch.object(macos_module, "run_command", run):
-                self.assertTrue(notarize_app(app_path, Path(tmp), env_vars))
-
-            submit = next(
-                c for c in calls if c[:3] == ["xcrun", "notarytool", "submit"]
-            )
-            self.assertIn("--apple-id", submit)
-            self.assertEqual(
-                submit[submit.index("--timeout") + 1],
-                NOTARYTOOL_WAIT_TIMEOUT,
-            )
-
-    def test_notarize_app_requires_profile_storage_for_configured_keychain(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            app_path = Path(tmp) / "Sumo.app"
-            app_path.mkdir()
-            keychain = Path(tmp) / "ci.keychain-db"
-            calls = []
-
-            def run(cmd, cwd=None, check=True):
-                calls.append(cmd)
-                if cmd[0] == "ditto":
-                    Path(cmd[-1]).write_text("zip")
-                    return _completed(cmd)
-                if cmd[:3] == ["xcrun", "notarytool", "store-credentials"]:
-                    return _completed(cmd, returncode=1)
-                raise AssertionError(f"unexpected command: {cmd}")
-
-            env_vars = {
-                "apple_id": "dev@example.com",
-                "team_id": "TEAMID1234",
-                "notarization_pwd": "notary-password",
-                "keychain_profile": "notarytool-profile",
-            }
-
-            with mock.patch.object(macos_module, "run_command", run):
-                self.assertFalse(
-                    notarize_app(app_path, Path(tmp), env_vars, keychain_path=keychain)
-                )
-
-            self.assertFalse(
-                any(c[:3] == ["xcrun", "notarytool", "submit"] for c in calls)
-            )
+            notarize.assert_called_once_with(archive, app_path, [], None)
+            self.assertFalse(archive.exists())
 
 
 def _completed(cmd, returncode=0, stdout=""):

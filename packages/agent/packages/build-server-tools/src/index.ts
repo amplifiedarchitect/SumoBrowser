@@ -15,6 +15,7 @@ export { parseAssetBuildArgs, parseBuildArgs } from './cli'
 export { runCommand } from './command'
 export { compiledBinaryPath, compileProductBinaries } from './compile'
 export { loadBuildConfig } from './config'
+export { thirdPartyLicenses } from './licenses'
 export { getTargetRules, loadManifest } from './manifest'
 export { writeArtifactMetadata } from './metadata'
 export {

@@ -1,0 +1,12 @@
+Name: Brave's ad-block engine, sync and fingerprint protection
+Short Name: brave-core
+URL: https://github.com/brave/brave-core
+Version: N/A
+License: MPL-2.0
+License File: //third_party/sumo_filter_lists/LICENSE-brave-adblock-lists.txt
+Shipped: yes
+Security Critical: yes
+
+Description:
+Sumo Shields' engine, sync and the fingerprint protection come from Brave: src/brave, and the files that carry
+Brave's notice. Each changed file is in Sumo's source.

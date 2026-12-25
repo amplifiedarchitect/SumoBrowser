@@ -84,6 +84,48 @@ copy_operations:
     os: ["linux"]
     arch: ["x64"]
 
+  - name: "Sumo Server Resources - macOS x64"
+    source: "resources/binaries/sumo_server/darwin-x64/resources"
+    destination: "chrome/browser/sumo/server/resources"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["macos"]
+    arch: ["x64"]
+
+  - name: "Sumo Server Resources - macOS arm64"
+    source: "resources/binaries/sumo_server/darwin-arm64/resources"
+    destination: "chrome/browser/sumo/server/resources"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    clear_destination: true
+    os: ["macos"]
+    arch: ["arm64"]
+
+  # Written by build_sumo_agent.sh; the license page (generate_about_credits) is in the Mac build
+  - name: "Licenses of the assistant's npm packages"
+    source: "resources/binaries/sumo_agent/THIRD_PARTY_LICENSES.txt"
+    destination: "third_party/sumo_agent/THIRD_PARTY_LICENSES.txt"
+    type: "file"
+    product: "sumo"
+    managed: true
+    required: true
+    os: ["macos"]
+
+  # Sumo for Mac's updater, hash checked by sumo/scripts/fetch-sparkle.sh
+  - name: "Sparkle - macOS"
+    source: "resources/binaries/sparkle"
+    destination: "third_party/sparkle"
+    type: "directory"
+    product: "sumo"
+    managed: true
+    required: true
+    os: ["macos"]
+
   # tor.exe + geoip + license texts from the Tor Project, signature checked by sumo/scripts/fetch-tor.sh
 
   - name: "Sumo Tor - Windows x64"

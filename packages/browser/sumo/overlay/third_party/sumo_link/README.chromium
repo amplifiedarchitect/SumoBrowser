@@ -1,0 +1,12 @@
+Name: Go and the Go modules in SumoLink's helper
+Short Name: sumo-link
+URL: https://go.dev/
+Version: N/A
+License: BSD-3-Clause
+License File: //chrome/browser/sumo_link/bin/THIRD_PARTY_LICENSES.txt
+Shipped: yes
+Security Critical: yes
+
+Description:
+sumo-link is SumoLink's helper (packages/link, part of Sumo). The license text lists the Go runtime and every
+module compiled into it; build_sumo_link.sh writes it.

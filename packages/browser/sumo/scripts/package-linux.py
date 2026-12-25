@@ -18,7 +18,6 @@ Usage: package-linux.py [--out-dir out/Linux160] [--release N] [--dist DIR]
 """
 import argparse
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +29,7 @@ sys.path.insert(0, str(PACKAGE_ROOT))
 
 from bos_build.core.products import get_product_descriptor  # noqa: E402
 from bos_build.steps.package.linux_packaging.pipeline import build_linux_artifacts  # noqa: E402
+from build_tree import check_release, chromium_version, layout  # noqa: E402
 
 # Updates of an official build: apt reads Sumo's repository, the AppImage
 # updates itself by zsync. Builds from the source carry neither.
@@ -42,19 +42,6 @@ APT_SOURCES = (
     "Architectures: amd64\n"
     "Signed-By: /usr/share/keyrings/sumo-archive-keyring.gpg\n")
 APPIMAGE_LATEST = "Sumo-latest-x86_64.AppImage"
-
-
-def layout():
-    out = subprocess.run(["bash", "-c", f'source "{HERE}/sumo-paths.sh" >/dev/null; '
-                          'printf "%s\\n%s\\n%s\\n" "$CHROMIUM_SRC" "$SUMO" "$SUMO_BUILD"'],
-                         capture_output=True, text=True, check=True).stdout.split("\n")
-    return Path(out[0]), Path(out[1]), Path(out[2])
-
-
-def chromium_version(src):
-    text = (src / "chrome/VERSION").read_text()
-    parts = {k: v for k, v in re.findall(r"^(MAJOR|MINOR|BUILD|PATCH)=(\d+)$", text, re.M)}
-    return ".".join(parts[k] for k in ("MAJOR", "MINOR", "BUILD", "PATCH"))
 
 
 class _Registry:
@@ -106,10 +93,8 @@ def main():
                                                               str(sumo / "sigs" / "sumo-apt-gnupg")))
     a = ap.parse_args()
     chromium = chromium_version(src)
-    # build-linux.sh wrote the release into chrome/VERSION's MINOR, and the browser reports it: a package named
-    # for another release would never match what About and the updates say.
-    if a.official and chromium.split(".")[1] != str(a.release):
-        sys.exit(f"package-linux: the tree is {chromium}, not release {a.release} (SUMO_RELEASE)")
+    if a.official:
+        check_release(chromium, a.release)
     version = f"{chromium}.{a.release}"
     work = build_disk / "linux-dist"
     ctx = SumoLinuxContext(src, a.out_dir, version, work)

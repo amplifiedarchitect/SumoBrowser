@@ -1,0 +1,40 @@
+Name: The npm packages in Sumo's assistant
+Short Name: sumo-agent
+URL: https://www.npmjs.com/
+Version: N/A
+License: MIT
+License File: THIRD_PARTY_LICENSES.txt, //chrome/browser/sumo/server/resources/THIRD_PARTY_LICENSES.txt
+Shipped: yes
+Security Critical: yes
+
+Description:
+The assistant is Sumo's extension and agent server (packages/agent). The license texts list every npm package
+in the two, each with its own license; their builds write them and prep places them.
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: Bun
+Short Name: bun
+URL: https://github.com/oven-sh/bun
+Version: 1.3.10
+License: MIT
+License File: LICENSE-bun.md
+Shipped: yes
+Security Critical: yes
+
+Description:
+The agent server's program holds the Bun runtime it was compiled with. Bun's text names the libraries in it.
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: Geist and Geist Mono
+Short Name: geist
+URL: https://github.com/vercel/geist-font
+Version: N/A
+License: OFL-1.1
+License File: LICENSE-geist.txt
+Shipped: yes
+Security Critical: no
+
+Description:
+The typefaces of the assistant's pages.

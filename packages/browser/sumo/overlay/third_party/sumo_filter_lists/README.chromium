@@ -1,0 +1,36 @@
+Name: uBlock Origin's filter lists and resources
+Short Name: uassets
+URL: https://github.com/uBlockOrigin/uAssets
+Version: N/A
+License: GPL-3.0
+License File: LICENSE-ublock.txt
+Shipped: yes
+Security Critical: no
+
+Description:
+Sumo Shields' lists (the app's assets sumo_filters.txt, sumo_scriptlets.txt and sumo_resources.json, and the
+signed updates of them) are built by scripts/release/filter-lists/build_lists.py from EasyList and
+EasyPrivacy (listed as EasyList), uBlock Origin's lists and its scriptlets and redirect resources, and the
+two lists below. The lists are data the ad blocker reads; none of it is compiled into the browser.
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: Brave's ad-block lists and resources
+Short Name: brave-adblock-lists
+URL: https://github.com/brave/adblock-lists
+Version: N/A
+License: MPL-2.0
+License File: LICENSE-brave-adblock-lists.txt
+Shipped: yes
+Security Critical: no
+
+-------------------- DEPENDENCY DIVIDER --------------------
+
+Name: Online Malicious URL Blocklist (urlhaus-filter)
+Short Name: urlhaus-filter
+URL: https://gitlab.com/malware-filter/urlhaus-filter
+Version: N/A
+License: MIT
+License File: LICENSE-urlhaus-filter.txt
+Shipped: yes
+Security Critical: no

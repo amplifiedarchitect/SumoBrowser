@@ -1,6 +1,7 @@
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { runCommand } from './command'
+import { thirdPartyLicenses } from './licenses'
 import { log } from './log'
 import { stripBuildPaths } from './strip-build-paths'
 import type {
@@ -64,6 +65,7 @@ async function bundleProduct(
     },
     external: [...(product.bundle?.external ?? [])],
     plugins: product.bundle?.plugins ?? [],
+    metafile: true,
   })
 
   if (!result.success) {
@@ -71,6 +73,13 @@ async function bundleProduct(
     throw new Error(`Failed to bundle ${product.label}:\n${error}`)
   }
   stripBuildPaths(bundleDir(product))
+  writeFileSync(
+    join(tmpRoot(product), 'THIRD_PARTY_LICENSES.txt'),
+    await thirdPartyLicenses(
+      Object.keys(result.metafile?.inputs ?? {}),
+      process.cwd(),
+    ),
+  )
 }
 
 /**

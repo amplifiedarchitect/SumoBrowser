@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import type { LlmProviderConfig } from '@/lib/llm-providers/types'
 import { type LinkLinked, type LinkPairing, linkControl } from '@/lib/sumo/link'
+import { useIsMac } from '@/lib/useIsMac'
 import { cn } from '@/lib/utils'
 import { useLlmProviders } from '@/modules/llm-providers/llm-providers.hooks'
 import { GetForAndroid } from './GetForAndroid'
@@ -358,6 +359,7 @@ export const SumoLinkCard: FC<{
       : ''
   const [autoStartSync, setAutoStartSync] = useState(false)
   const autoStartDone = useCallback(() => setAutoStartSync(false), [])
+  const isMac = useIsMac()
 
   useEffect(() => {
     if (!on) {
@@ -400,9 +402,9 @@ export const SumoLinkCard: FC<{
 
         {on && (
           <>
-            <TrayRow highlighted={trayHighlighted} />
+            {isMac === false && <TrayRow highlighted={trayHighlighted} />}
 
-            <StartRow />
+            <StartRow isMac={isMac} />
 
             <PhoneFolderRow />
 

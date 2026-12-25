@@ -21,6 +21,9 @@ import { BROWSER_TOOLS } from './registry'
 // schema. See issue #2651 (and #2513, the same fix on the neo server).
 const SESSION_META_KEY = 'com.sumo/session'
 
+/** Sumo: the `_meta` key for the size of the view a screenshot shows, in CSS pixels: { width, height }. */
+export const VIEW_META_KEY = 'com.sumo/view'
+
 const SESSION_ARG_DESCRIPTION =
   'Opaque session handle for this browser session. The server returns it in every tool result under `_meta` at the key `com.sumo/session`; read it from there and pass it back as this `session` argument on every later call to keep the same browser session and its tab ownership. Omit it only on the first call to start a new session.'
 
@@ -55,12 +58,18 @@ function buildToolResult(
 } {
   const structuredContent =
     includeStructured || hasOutputSchema ? result.structuredContent : undefined
+  const view = result.metadata?.view
   return {
     content: result.content,
     isError: result.isError,
     ...(structuredContent !== undefined && { structuredContent }),
-    ...(sessionHandle !== undefined && {
-      _meta: { [SESSION_META_KEY]: sessionHandle },
+    ...((sessionHandle !== undefined || view) && {
+      _meta: {
+        ...(sessionHandle !== undefined && {
+          [SESSION_META_KEY]: sessionHandle,
+        }),
+        ...(view && { [VIEW_META_KEY]: view }),
+      },
     }),
   }
 }

@@ -20,8 +20,8 @@ export function packageRoot(file: string): string | null {
 }
 
 /**
- * The license of every npm package among the bundle's files, as one text the phone's license page
- * shows. The same packages give the same bytes.
+ * The license of every npm package among the bundle's files, as one text for Sumo's license page.
+ * The same packages give the same bytes.
  */
 export async function thirdPartyLicenses(
   bundledFiles: string[],

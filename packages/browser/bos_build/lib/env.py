@@ -20,7 +20,6 @@ SENSITIVE_ENV_VARS: frozenset[str] = frozenset(
         "MACOS_CERTIFICATE_PWD",
         "MACOS_KEYCHAIN_PASSWORD",
         "PROD_MACOS_PASSKEY_PROFILE_B64",
-        "PROD_MACOS_NOTARIZATION_PWD",
         "SENTRY_AUTH_TOKEN",
         "SPARKLE_PRIVATE_KEY",
     }
@@ -76,21 +75,6 @@ class EnvConfig:
         return os.environ.get("MACOS_CERTIFICATE_NAME")
 
     @property
-    def macos_notarization_apple_id(self) -> Optional[str]:
-        """Apple ID for macOS notarization"""
-        return os.environ.get("PROD_MACOS_NOTARIZATION_APPLE_ID")
-
-    @property
-    def macos_notarization_team_id(self) -> Optional[str]:
-        """Team ID for macOS notarization"""
-        return os.environ.get("PROD_MACOS_NOTARIZATION_TEAM_ID")
-
-    @property
-    def macos_notarization_password(self) -> Optional[str]:
-        """App-specific password for macOS notarization"""
-        return os.environ.get("PROD_MACOS_NOTARIZATION_PWD")
-
-    @property
     def macos_passkey_profile_path(self) -> Optional[str]:
         """Developer ID profile authorizing Sumo's platform passkeys."""
         return os.environ.get("PROD_MACOS_PASSKEY_PROFILE_PATH")
@@ -144,15 +128,6 @@ class EnvConfig:
     def sparkle_sign_update_path(self) -> Optional[str]:
         """Path to Sparkle sign_update tool (overrides auto-detection)"""
         return os.environ.get("SPARKLE_SIGN_UPDATE_PATH")
-
-    def get_macos_signing_config(self) -> dict:
-        """Return the macOS signing configuration."""
-        return {
-            "certificate_name": self.macos_certificate_name or "",
-            "apple_id": self.macos_notarization_apple_id or "",
-            "team_id": self.macos_notarization_team_id or "",
-            "notarization_pwd": self.macos_notarization_password or "",
-        }
 
     def get_windows_signing_config(self) -> dict:
         """Return the Windows signing configuration."""

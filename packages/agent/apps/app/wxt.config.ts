@@ -2,9 +2,11 @@ import { sentryVitePlugin } from '@sentry/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'wxt'
 import { archiveSourceMaps } from './lib/build/archive-source-maps'
+import { licenseList } from './lib/build/third-party-licenses'
 
 // biome-ignore lint/style/noProcessEnv: build config file needs env access
 const env = process.env
+const licenses = licenseList()
 
 // See https://wxt.dev/api/config.html
 // Sumo: extension ID ecofhaglfmcenbodjofeljcmbjidndea (public half of
@@ -15,7 +17,10 @@ export default defineConfig({
   hooks: {
     // All Vite builds (including Sentry uploads) finish before this hook; WXT's
     // ZIP and the release CRX packer then consume the extension without maps.
-    'build:done': (wxt, output) => archiveSourceMaps(wxt.config, output),
+    'build:done': async (wxt, output) => {
+      await archiveSourceMaps(wxt.config, output)
+      await licenses.write(wxt.config)
+    },
   },
   manifest: {
     name: 'Assistant',
@@ -73,6 +78,7 @@ export default defineConfig({
     },
     plugins: [
       tailwindcss(),
+      licenses.collect(),
       ...(env.SENTRY_AUTH_TOKEN
         ? [
             sentryVitePlugin({

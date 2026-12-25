@@ -1,7 +1,25 @@
 diff --git a/chrome/app/app-Info.plist b/chrome/app/app-Info.plist
-index 6fada0a2b1a1f4b5675fc657a3a7b2337e43c4a1..5eacd309c6190880249dab16a46bce955c08357f 100644
+index 6fada0a2b1a1f4b5675fc657a3a7b2337e43c4a1..940f0bfc3ac5ff41a38ae61ecf0cf850d50c5534 100644
 --- a/chrome/app/app-Info.plist
 +++ b/chrome/app/app-Info.plist
+@@ -234,7 +234,7 @@
+ 				<string>public.content</string>
+ 			</array>
+ 			<key>UTTypeDescription</key>
+-			<string>Chromium Extension</string>
++			<string>Sumo Extension</string>
+ 			<key>UTTypeIcons</key>
+ 			<dict>
+ 				<key>UTTypeIconBadgeName</key>
+@@ -262,7 +262,7 @@
+ 				<string>com.apple.web-internet-location</string>
+ 			</array>
+ 			<key>UTTypeDescription</key>
+-			<string>Chromium Shortcut</string>
++			<string>Sumo Shortcut</string>
+ 			<key>UTTypeIcons</key>
+ 			<dict>
+ 				<key>UTTypeIconBadgeName</key>
 @@ -725,5 +725,17 @@
  	<array>
  		<string>_googlecast._tcp</string>

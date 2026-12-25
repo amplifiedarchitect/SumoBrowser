@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/cocoa/applescript/scripting.sdef b/chrome/browser/ui/cocoa/applescript/scripting.sdef
+index 405776f0fc96b8335dbf02fb0a7142547e242f57..93aa25f84fbe817e0542ed3ce739dd6853ad7baa 100644
+--- a/chrome/browser/ui/cocoa/applescript/scripting.sdef
++++ b/chrome/browser/ui/cocoa/applescript/scripting.sdef
+@@ -187,7 +187,7 @@
+   <!--
+     CHROMIUM SUITE
+   -->
+-  <suite name="Chromium Suite" code="CrSu" description="Common classes and commands for Chrome.">
++  <suite name="Sumo Suite" code="CrSu" description="Common classes and commands for Sumo.">
+ 
+     <class-extension description="The application&apos;s top-level scripting object." extends="application">
+       <cocoa class="BrowserCrApplication"/>

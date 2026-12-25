@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""sumo/prep.py — prepare a synced Chromium tree for a Sumo Windows build (from WSL).
+"""sumo/prep.py — prepare a synced Chromium tree for a Sumo build.
 
-Prepares product "sumo" for a Windows x64 target, cross-compiled from WSL, from
-the build library's config:
+Prepares product "sumo" for one target OS (--os; Windows by default, cross-compiled from
+WSL; a Mac build is prepped on the Mac) from the build library's config:
 
-  1. resources         bos_build/config/copy_resources.yaml (product sumo, windows, x64)
+  1. resources         bos_build/config/copy_resources.yaml (product sumo, the target OS and CPU)
   2. chromium_replace  chromium_files/common + chromium_files/products/sumo
   3. string_replaces   the product's string replacements on Chromium's strings files, translations carried
-  4. series_patches    series_patches/series + series.linux
+  4. series_patches    series_patches/series + the build host's series.linux or series.macos
   5. patches           chromium_patches/ in sorted order (git apply, 3-way fallback)
   6. sumo overlay      sumo/overlay/ (Sumo-only new files, e.g. the Shields component)
   7. ui strings        sumo/ui_strings.py: "Chrome"/"Chromium" in Chromium's own strings -> Sumo (keep list),
@@ -131,7 +131,7 @@ def step_resources(src, build_type):
         if kind == "directory":
             if op.get("clear_destination") and dest.exists():
                 shutil.rmtree(dest)
-            shutil.copytree(matches[0], dest, dirs_exist_ok=True)
+            shutil.copytree(matches[0], dest, symlinks=True, dirs_exist_ok=True)
         else:
             for m in matches:
                 target = dest if kind == "file" else dest / Path(m).name
@@ -187,12 +187,11 @@ def step_ui_strings(src, grit_dir):
 
 
 def series_list():
-    # series.<os> holds fixes for the BUILD HOST (upstream picks it by host OS, see
-    # bos_build IS_WINDOWS()). Sumo cross-compiles from WSL, so the host is Linux:
-    # series.windows (rc.exe workarounds for native Windows builders, plus
-    # ungoogled's disabled dangerous-download prompt) must not be applied.
+    # series.<os> holds fixes for the BUILD HOST, WSL or a Mac: series.windows (rc.exe
+    # workarounds for native Windows builders, plus ungoogled's disabled
+    # dangerous-download prompt) must not be applied.
     out = []
-    for name in ("series", "series.linux"):
+    for name in ("series", "series.macos" if sys.platform == "darwin" else "series.linux"):
         f = ROOT / "series_patches" / name
         if f.exists():
             for line in f.read_text().splitlines():
@@ -310,8 +309,8 @@ def sumo_names_check():
         sys.exit(f"prep FAILED: user-visible BrowserOS in the repo; run python3 {tool}")
     built = [p for p in (ROOT / "resources/binaries/sumo_agent").glob("*.crx")]
     built += [p for p in (ROOT / "resources/binaries/sumo_onboarding/resources",
-                          ROOT / "resources/binaries/sumo_server/windows-x64/resources/bin/"
-                                 "sumo_server.exe") if p.exists()]
+                          *(ROOT / "resources/binaries/sumo_server").glob("*/resources/bin/sumo_server*"))
+              if p.exists()]
     if built:
         r = subprocess.run([sys.executable, str(tool), "--dist", *map(str, built)],
                            capture_output=True, text=True)
@@ -607,11 +606,13 @@ def main():
     # prep stamp records which (prep-stamp.sh), so switching OS preps again.
     # android: arm64; no desktop binary (server, Tor, Link) has an android rule, so none is copied.
     ap.add_argument("--os", default=os.environ.get("SUMO_TARGET_OS", "windows"),
-                    choices=("windows", "linux", "android"))
+                    choices=("windows", "linux", "macos", "android"))
+    ap.add_argument("--arch", default=os.environ.get("SUMO_TARGET_ARCH"), choices=("x64", "arm64"),
+                    help="the target CPU (default x64, Android arm64): its tor, sumo-link and agent server")
     a = ap.parse_args()
     global TARGET_OS, TARGET_ARCH
     TARGET_OS = a.os
-    TARGET_ARCH = "arm64" if a.os == "android" else "x64"
+    TARGET_ARCH = a.arch or ("arm64" if a.os == "android" else "x64")
     src = Path(a.src).resolve()
     stage = Path(a.stage) if a.stage else src.parent / STAGE_NAME
     t0 = time.time()
@@ -631,7 +632,7 @@ def main():
     tracked = {p for _, _, p in entries}
     wanted |= tracked
     say(f"staging {len(wanted)} paths ({len(tracked)} tracked; {n_reset} from the reset scan) "
-        f"in {stage}{' from pristine HEAD' if a.reset else ''} for {TARGET_OS}")
+        f"in {stage}{' from pristine HEAD' if a.reset else ''} for {TARGET_OS} {TARGET_ARCH}")
     make_stage(stage, src, wanted, entries, objdirs, a.reset)
     if not a.reset:
         n = restart_changed_patches(stage, series_list() + chromium_patch_list())
