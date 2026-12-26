@@ -20,6 +20,8 @@ removed, looked for in a test registry key (--sumo-link-test-run-key), never the
   5. in the llama.cpp dialog, ticking "Use this with SumoLink" sets the helper's AI target to the
      dialog's server; unticking clears it
   6. Sumo closes: the helper and its tor end with it; the next start runs a new helper
+  6b. Sumo starts while an earlier helper still runs (an update's restart): the browser publishes the
+      new helper's port, and the card reaches the helper
   7. the switch turns it off: the helper exits, the control port is cleared;
      after Sumo closes nothing of Sumo Link runs (no helper, no tor of it)
 
@@ -79,6 +81,15 @@ def tors():
     out = ps("Get-CimInstance Win32_Process -Filter \"Name='tor.exe'\" | "
              "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
     return [line for line in out.splitlines() if PROFILE_WIN and PROFILE_WIN.lower() in line.lower()]
+
+
+def control_file():
+    """The running helper's control.json, None while there is none."""
+    try:
+        with open(PROFILE + "/Sumo Link/control.json", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def stop_helpers():
@@ -317,6 +328,22 @@ def main():
         check("6 the next start runs a new helper",
               found and len(now) == 1 and now[0][0] != pid,
               f"{now} card {sumo_cdp.evaluate(settings, CARD_STATUS)!r}")
+
+        # 6b. An earlier helper still runs when Sumo starts: its control.json is not the new one's.
+        settings.close()
+        close_browser_only(port, proc)
+        wait_for(lambda: not helpers() and not tors(), 30)
+        exe, data, tor = re.match(r'"?(.+?sumo-link\.exe)"? run --data "?(.+?)"? --tor "?(.+?tor\.exe)', now[0][1]).groups()
+        ps(f"Start-Process -WindowStyle Hidden -FilePath '{exe}' -ArgumentList 'run --data \"{data}\" --tor \"{tor}\"'")
+        earlier = wait_for(control_file, 20)
+        port, proc, b = launch()
+        settings = open_tab(b, port, f"chrome-extension://{ext}/app.html#/settings/advanced")
+        found = wait_for(lambda: sumo_cdp.evaluate(settings, CARD_STATUS) in (READY, "Reachable"), 60, 2)
+        new = control_file() or {}
+        check("6b Sumo starts while an earlier helper still runs: the card reaches the new one",
+              bool(earlier and found and new.get("pid") != earlier["pid"] and control_port(settings) == new.get("port")),
+              f"earlier port {(earlier or {}).get('port')}, new {new.get('port')}, published "
+              f"{control_port(settings)}, card {sumo_cdp.evaluate(settings, CARD_STATUS)!r}")
 
         # 7. Off: the helper exits, the port is cleared.
         sumo_cdp.evaluate(settings, "document.getElementById('sumo-link-enabled').click(); true")

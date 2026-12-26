@@ -84,7 +84,7 @@ constexpr char kLinkExe[] = "sumo-link";
 constexpr char kTorExe[] = "tor";
 #endif
 // sumo-link writes control.json right after it listens (before tor starts).
-constexpr base::TimeDelta kControlWait = base::Seconds(15);
+constexpr base::TimeDelta kControlWait = base::Seconds(30);
 
 net::NetworkTrafficAnnotationTag ControlTrafficAnnotation() {
   return net::DefineNetworkTrafficAnnotation("sumo_link_control", R"(
@@ -361,8 +361,8 @@ void ReapWhenItExits(base::Process process) {
 }
 #endif  // BUILDFLAG(IS_MAC)
 
-// Blocking: start sumo-link and wait for its control.json. A stale file from
-// a crash names a dead process, so it is skipped until the new one writes.
+// Blocking: start sumo-link and wait for its own control.json. Until it writes
+// one, the file is an earlier helper's, which may still be ending: skipped.
 std::optional<ControlInfo> LaunchAndWait() {
   const std::optional<Paths> paths = GetPaths();
   if (!paths) {
@@ -393,7 +393,7 @@ std::optional<ControlInfo> LaunchAndWait() {
   const base::TimeTicks deadline = base::TimeTicks::Now() + kControlWait;
   while (base::TimeTicks::Now() < deadline) {
     std::optional<ControlInfo> info = ReadControl(paths->data);
-    if (info && ProcessAlive(info->pid)) {
+    if (info && static_cast<base::ProcessId>(info->pid) == process.Pid()) {
       return info;
     }
     base::PlatformThread::Sleep(base::Milliseconds(200));

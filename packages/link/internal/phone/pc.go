@@ -169,23 +169,95 @@ func (h *Helper) waitTor(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("Tor is still connecting (%d%%)", n)
+			return fmt.Errorf("%w: Tor is still connecting (%d%%)", errNoAnswer, n)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
 
-// dialTor connects through tor's SOCKS port (tor resolves the .onion itself).
+// dialTries: how long each try for a connection to the PC may take.
+var dialTries = []time.Duration{15 * time.Second, 20 * time.Second, 30 * time.Second, 55 * time.Second}
+
+// dialTor connects through tor's SOCKS port (tor resolves the .onion itself). A PC that just started again has
+// new introduction points. Tor may still hold the old ones: a relay accepts the request, nobody answers, and every
+// later stream joins that dead circuit. So a try that hangs ends, and the next one starts from a fresh lookup.
 func (h *Helper) dialTor(ctx context.Context, addr string) (net.Conn, error) {
-	h.mu.Lock()
-	socks := h.socks
-	h.mu.Unlock()
-	if socks == "" {
-		return nil, errors.New("Tor is not running")
+	var last error
+	for _, limit := range dialTries {
+		h.mu.Lock()
+		socks, p := h.socks, h.tor
+		h.mu.Unlock()
+		if socks == "" {
+			return nil, errors.New("Tor is not running")
+		}
+		began := time.Now()
+		try, cancel := context.WithTimeout(ctx, limit)
+		c, err := tor.DialSOCKS(try, socks, addr)
+		cancel()
+		if err == nil {
+			return c, nil
+		}
+		last = err
+		if ctx.Err() != nil || time.Since(began) < limit {
+			break // the caller gave up, or tor said no
+		}
+		h.lookAgain(p, began)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	return tor.DialSOCKS(ctx, socks, addr)
+	return nil, last
+}
+
+// lookAgain makes tor forget the PC's introduction points and unanswered circuits, unless another try did since began.
+// Tor forgets the client keys with them, so the key goes in again.
+func (h *Helper) lookAgain(p *tor.Process, began time.Time) {
+	h.lookMu.Lock()
+	defer h.lookMu.Unlock()
+	if p == nil || h.looked.After(began) {
+		return
+	}
+	h.looked = time.Now()
+	log.Printf("no answer for %.0f s; looking the PC up again", time.Since(began).Seconds())
+	if _, err := p.Ctrl.Do("SIGNAL NEWNYM"); err != nil {
+		log.Printf("tor: %v", err)
+	}
+	h.applyKey()
+}
+
+// errNoAnswer: the PC was not reached, so another try is worth it (unlike a refusal).
+var errNoAnswer = errors.New("could not reach the PC over Tor")
+
+// watched tells the helper what each request to the PC shows, so its status never waits for the next check.
+type watched struct {
+	http.RoundTripper
+	h *Helper
+}
+
+func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := w.RoundTripper.RoundTrip(r)
+	if err == nil || r.Context().Err() == nil {
+		w.h.saw(r.URL.Host, resp, err)
+	}
+	return resp, err
+}
+
+func (h *Helper) saw(host string, resp *http.Response, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case h.st == nil || host != h.st.Onion+".onion":
+	case err == nil && resp.StatusCode != http.StatusUnauthorized:
+		h.reachable, h.lastErr = true, ""
+	case err != nil && h.reachable:
+		h.reachable = false
+		h.checkSoon()
+	}
+}
+
+// checkSoon wakes checkLoop.
+func (h *Helper) checkSoon() {
+	select {
+	case h.soon <- struct{}{}:
+	default:
+	}
 }
 
 // --- calls to the PC ---------------------------------------------------------
@@ -217,7 +289,7 @@ func (h *Helper) call(ctx context.Context, onion, token, method, path string, bo
 		}
 		select {
 		case <-ctx.Done():
-			return 0, fmt.Errorf("could not reach the PC over Tor (%v)", err)
+			return 0, fmt.Errorf("%w (%v)", errNoAnswer, err)
 		case <-time.After(3 * time.Second):
 		}
 	}
@@ -292,21 +364,25 @@ func (h *Helper) runCheck(parent context.Context) error {
 	return err
 }
 
-// checkLoop checks at start and every 30 minutes while paired.
+// checkFirst, checkMost: the wait before the next check of a PC that does not answer, doubled each time.
+var checkFirst, checkMost = 2 * time.Second, time.Minute
+
+// checkLoop checks at start and every 30 minutes while paired, and keeps trying while the PC does not answer.
 func (h *Helper) checkLoop() {
-	if h.state() != nil {
-		_ = h.runCheck(h.ctx)
-	}
-	t := time.NewTicker(30 * time.Minute)
-	defer t.Stop()
+	again := checkFirst
 	for {
+		next := 30 * time.Minute
+		if h.state() != nil && errors.Is(h.runCheck(h.ctx), errNoAnswer) {
+			next = again
+			again = min(again*2, checkMost)
+		} else {
+			again = checkFirst
+		}
 		select {
 		case <-h.ctx.Done():
 			return
-		case <-t.C:
-			if h.state() != nil {
-				_ = h.runCheck(h.ctx)
-			}
+		case <-h.soon:
+		case <-time.After(next):
 		}
 	}
 }

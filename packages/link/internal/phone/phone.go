@@ -81,9 +81,14 @@ type Helper struct {
 	syncChain string // the PC's sync chain, from its last /link/info
 	cancelOp  context.CancelFunc
 
+	soon chan struct{} // wakes checkLoop
+
 	opMu  sync.Mutex // one pair / check / unpair at a time
 	keyMu sync.Mutex // one change of tor's client keys at a time
 	held  string     // the onion the running tor holds a key for (keyMu)
+
+	lookMu sync.Mutex // one fresh lookup at a time
+	looked time.Time  // the last one (lookMu)
 
 	browser browserBridge // the phone's browser, for the PC's agent (browser.go)
 
@@ -107,7 +112,7 @@ func New(cfg Config) (*Helper, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Helper{cfg: cfg, secret: secret, statePath: filepath.Join(cfg.Dir, "state.bin"), seal: seal}
+	h := &Helper{cfg: cfg, secret: secret, statePath: filepath.Join(cfg.Dir, "state.bin"), seal: seal, soon: make(chan struct{}, 1)}
 	h.ctx, h.quit = context.WithCancel(context.Background())
 	if h.st, err = loadState(h.statePath, seal); err != nil {
 		log.Printf("state.bin: %v (starting unpaired)", err)
@@ -123,10 +128,10 @@ func New(cfg Config) (*Helper, error) {
 		h.want = clientKey{h.st.Onion, h.st.Private}
 	}
 	h.dial = h.dialTor
-	h.rt = &http.Transport{
+	h.rt = watched{h: h, RoundTripper: &http.Transport{
 		DialContext:       func(ctx context.Context, _, addr string) (net.Conn, error) { return h.dial(ctx, addr) },
 		DisableKeepAlives: true, // the PC's onion is re-added on each key change: no stale connections
-	}
+	}}
 	return h, nil
 }
 
@@ -391,7 +396,11 @@ func (h *Helper) Pair(ctx context.Context, payload, name string) (*State, string
 		return nil, "", code, err
 	}
 	log.Printf("paired (device %s)", st.DeviceID)
-	go func() { _ = h.runCheck(h.ctx) }() // reach the PC with the phone's own key
+	go func() { // reach the PC with the phone's own key
+		if errors.Is(h.runCheck(h.ctx), errNoAnswer) {
+			h.checkSoon()
+		}
+	}()
 	return st, c.Seed, http.StatusOK, nil
 }
 
