@@ -14,6 +14,8 @@ export interface AgentSession {
   browserContext?: BrowserContext
   /** MCP server names used when the session was created, for change detection. */
   mcpServerKey?: string
+  /** Sumo: provider and model the session was built with (modelKey), for change detection. */
+  modelKey: string
   /** Workspace directory when the session was created, for change detection. */
   workingDir?: string
   /**

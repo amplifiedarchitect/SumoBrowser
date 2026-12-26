@@ -68,7 +68,7 @@ import type { ResolvedAgentConfig } from './types'
  * `--jinja` and so return tool calls as text. Cloud providers emit native
  * tool calls and are never wrapped.
  */
-const TEXT_TOOL_CALL_PROVIDERS: ReadonlySet<LLMProvider> = new Set([
+export const TEXT_TOOL_CALL_PROVIDERS: ReadonlySet<LLMProvider> = new Set([
   LLM_PROVIDERS.LLAMA_CPP,
   LLM_PROVIDERS.STRATA,
   LLM_PROVIDERS.SUMO_RUN,
@@ -394,6 +394,8 @@ export class AiSdkAgent {
       }
       const instructions = buildSystemPrompt({
         userSystemPrompt: config.resolvedConfig.userSystemPrompt,
+        model: config.resolvedConfig.liveModel ?? config.resolvedConfig.model,
+        providerName: config.resolvedConfig.providerName,
         exclude: excludeSections,
         isScheduledTask: config.resolvedConfig.isScheduledTask,
         scheduledTaskPageId: config.browserContext?.activeTab?.pageId,

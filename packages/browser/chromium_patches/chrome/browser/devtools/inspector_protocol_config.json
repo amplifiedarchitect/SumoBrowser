@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/devtools/inspector_protocol_config.json b/chrome/browser/devtools/inspector_protocol_config.json
-index f0ad748cf549c46b62ebbec1fec852d32aec08b4..081de191d2bfdefdb0a040b4ee3b20053860721f 100644
+index f0ad748cf549c46b62ebbec1fec852d32aec08b4..537e3bae5175b65e799837dfb016ee3f94658620 100644
 --- a/chrome/browser/devtools/inspector_protocol_config.json
 +++ b/chrome/browser/devtools/inspector_protocol_config.json
 @@ -18,9 +18,32 @@
@@ -36,6 +36,15 @@ index f0ad748cf549c46b62ebbec1fec852d32aec08b4..081de191d2bfdefdb0a040b4ee3b2005
              {
                  "domain": "Target",
                  "include": [ "setRemoteLocations", "createTarget" ],
+@@ -32,7 +55,7 @@
+             },
+             {
+                 "domain": "Emulation",
+-                "include": ["disable", "setAutomationOverride", "getScreenInfos", "addScreen", "removeScreen", "updateScreen", "setPrimaryScreen"]
++                "include": ["disable", "setAutomationOverride", "setFocusEmulationEnabled", "getScreenInfos", "addScreen", "removeScreen", "updateScreen", "setPrimaryScreen"]
+             },
+             {
+                 "domain": "WindowManager"
 @@ -59,7 +82,7 @@
              },
              {

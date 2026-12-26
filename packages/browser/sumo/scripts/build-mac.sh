@@ -47,6 +47,11 @@ gn gen "${OUT_DIR}" >>"${LOG}" 2>&1 || die "gn gen FAILED — see ${LOG}"
 say "✓ gn gen ${OUT_DIR}"
 [[ "${SUMO_GN_ONLY:-0}" == 1 ]] && exit 0
 
+if [[ " ${SUMO_TARGETS} " == *" chrome "* ]]; then
+  # Ninja leaves files in a bundle that it no longer packs (an older version's folder): the bundles are made anew.
+  # The stamp is the step that links the framework's current version.
+  rm -rf "${OUT_DIR}"/Sumo*.app "${OUT_DIR}"/Sumo*.framework "${OUT_DIR}/obj/chrome/run_chrome_framework_package.stamp"
+fi
 say "autoninja -j ${SUMO_JOBS} ${SUMO_TARGETS}"
 START=$(date +%s)
 # SUMO_KEEP_GOING=1 (the Sumo-sources stage): every failing step is reported in one run, not only the first.

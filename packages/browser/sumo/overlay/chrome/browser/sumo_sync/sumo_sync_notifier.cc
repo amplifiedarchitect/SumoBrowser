@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/logging.h"
 #include "base/strings/string_number_conversions.h"
@@ -269,13 +270,22 @@ void SumoSyncNotifier::OnHandoff(std::optional<std::string> body) {
   }
   const std::string* chain_id = answer ? answer->FindString("chain_id") : nullptr;
   const std::string* seed = answer ? answer->FindString("seed") : nullptr;
+  const std::string* leave = answer ? answer->FindString("leave") : nullptr;
+  const std::string mine = AsBrave(sync_service_)->GetChainIdForSumo();
   // Only a seed that matches the chain sumo-link now serves, and only if this
   // profile is not on it already. Otherwise another profile started its own
   // chain: the Sync card shows that, nothing moves here.
-  if (!chain_id || !seed || seed->empty() ||
+  if (!chain_id || !seed || seed->empty() || mine == *chain_id ||
       syncer::BraveSyncAuthManager::ChainIdForSeedForSumo(*seed) !=
-          *chain_id ||
-      AsBrave(sync_service_)->GetChainIdForSumo() == *chain_id) {
+          *chain_id) {
+    if (leave && !leave->empty() && *leave == mine) {
+      // Another computer's chain, whose sync ended here, and no chain of this
+      // computer to go back to: sync goes off. Local data stays, and nothing
+      // is sent to that chain.
+      Stop();
+      AsBrave(sync_service_)->OnSelfDeviceInfoDeleted(base::DoNothing());
+      return;
+    }
     RetryLater();
     return;
   }

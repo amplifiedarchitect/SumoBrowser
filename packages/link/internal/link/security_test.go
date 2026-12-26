@@ -383,7 +383,7 @@ func TestDeviceNamesArePrintable(t *testing.T) {
 		strings.Repeat("a", 65):  "Phone",
 		"\x00\x1b[31mred\x1b[0m": "[31mred[0m",
 	} {
-		if got := deviceName(in); got != want {
+		if got := deviceName(in, ""); got != want {
 			t.Errorf("deviceName(%q) = %q, want %q", in, got, want)
 		}
 	}

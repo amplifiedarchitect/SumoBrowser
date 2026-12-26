@@ -21,14 +21,16 @@ import (
 	"strings"
 	"time"
 
+	"sumo/link/internal/keys"
 	"sumo/link/internal/link"
 	"sumo/link/internal/paircode"
 	"sumo/link/internal/syncclient"
 )
 
 // The "pcs" mode: two desktop helpers on this machine, each with its own folder and tor. Computer B links
-// to computer A with A's code, then uses A's model and A's sync through its own local port, serves no
-// device of its own while linked, and unlinks.
+// to computer A with A's code, then uses A's assistant through its own local port and gets nothing else of A;
+// asks for sync, gets it once A approves, loses it when A turns it off; serves no device of its own while
+// linked, and unlinks.
 //
 //	linktest pcs --link sumo-link --tor tor --work NEW_DIR   (Linux)
 
@@ -129,18 +131,21 @@ func runPCs(args []string) {
 	}
 	pass("two computers: A and B, each its own helper and tor, up in %.1f s", time.Since(t0).Seconds())
 
-	// A: a model and a sync chain, as its browser sets them.
-	model := httptest.NewServer(http.HandlerFunc(stubModel))
-	defer model.Close()
-	if code, out := a.ctl("POST", "/control/ai-target", map[string]string{"url": model.URL + "/v1"}, 10*time.Second); code != 200 {
-		failf("A ai-target: %d %v", code, out)
-	}
+	// A: a sync chain, as its browser sets it. No model is ticked for SumoLink: nobody is told to.
 	_, chainKey, _ := ed25519.GenerateKey(rand.Reader)
 	onA := &syncclient.Client{HTTP: &http.Client{Timeout: 70 * time.Second},
 		Base: fmt.Sprintf("http://127.0.0.1:%d/v2", a.ci.SyncPort), Key: chainKey, GUID: "linktest-a"}
 	if code, out := a.ctl("POST", "/control/sync-chain", map[string]string{"chain_id": onA.ChainID(), "seed": testSeed},
 		10*time.Second); code != 200 {
 		failf("A sync-chain: %d %v", code, out)
+		return
+	}
+	_, ownKey, _ := ed25519.GenerateKey(rand.Reader)
+	onB := &syncclient.Client{HTTP: &http.Client{Timeout: 90 * time.Second}, UserAgent: computerUA,
+		Base: fmt.Sprintf("http://127.0.0.1:%d/v2", b.ci.SyncPort), Key: ownKey, GUID: "linktest-b"}
+	if code, out := b.ctl("POST", "/control/sync-chain", map[string]string{"chain_id": onB.ChainID(), "seed": testSeed},
+		10*time.Second); code != 200 {
+		failf("B sync-chain: %d %v", code, out)
 		return
 	}
 	// B: one pairing of its own before it links (its onion is up).
@@ -158,8 +163,8 @@ func runPCs(args []string) {
 		failf("B wrong code: %d %v, linked %v", code, out, st["linked"])
 	}
 
-	// A's code links B.
-	_, out = a.ctl("POST", "/control/pair/start", nil, 60*time.Second)
+	// A's code links B. The text carries the seed, as an older Sumo on A would put it there: B must not use it.
+	_, out = a.ctl("POST", "/control/pair/start", map[string]string{"kind": "computer"}, 60*time.Second)
 	text := out["payload"].(string) + "&seed=" + strings.ReplaceAll(url.QueryEscape(testSeed), "+", "%20")
 	code, out = a.ctl("POST", "/control/pair/code", map[string]string{"text": text}, 60*time.Second)
 	typed, _ := out["code"].(string)
@@ -175,7 +180,7 @@ func runPCs(args []string) {
 	}
 	_, devs := a.ctlList("/control/devices")
 	host, _ := os.Hostname()
-	if len(devs) == 1 && devs[0]["name"] == host {
+	if len(devs) == 1 && devs[0]["name"] == host && devs[0]["kind"] == "computer" && devs[0]["sync"] == nil {
 		pass("B linked with A's code in %.1f s; A lists it as %q", time.Since(t0).Seconds(), host)
 	} else {
 		failf("A's devices after B linked: %v", devs)
@@ -191,40 +196,77 @@ func runPCs(args []string) {
 		failf("linked B: pair/start %d, pair/code %d, status %v", code1, code2, st)
 	}
 
-	// A's model through B's own local port.
+	// A's assistant through B's own local port, with nothing ticked on A.
 	_, lv := b.ctl("GET", "/control/linked", nil, 10*time.Second)
 	aiURL, _ := lv["ai_url"].(string)
-	var models map[string]any
-	if !waitFor(3*time.Minute, func() bool {
-		c, m := local("GET", aiURL+"/models", "", nil, 90*time.Second)
-		models = m
-		return c == 200
-	}) || !strings.Contains(fmt.Sprint(models), "stub") {
-		failf("A's model through B (%v): %v", lv["sync"], models)
-	} else if first, n, err := streamFrom(ctx, &http.Client{Timeout: 2 * time.Minute}, aiURL+"/chat/completions", ""); err != nil || n < 4 {
-		failf("a chat with A's model through B: %d events, %v", n, err)
-	} else {
-		pass("B's assistant reaches A's model at its local port: models listed, a chat streams (%d events, first after %.1f s)",
-			n, first.Seconds())
+	config := func() string {
+		_, m := local("GET", aiURL+"/config", "", nil, 90*time.Second)
+		state, _ := m["state"].(string)
+		return state
 	}
-	if c, _ := local("GET", aiURL+"/models", "evil.example:80", nil, 10*time.Second); c == 403 {
+	if waitFor(3*time.Minute, func() bool { return config() == "closed" }) {
+		pass("B is told that Sumo is closed on A")
+	} else {
+		failf("B with no assistant on A: %q", config())
+	}
+	stopAgent, err := a.startAgent()
+	if err != nil {
+		failf("A's agent server: %v", err)
+		return
+	}
+	defer stopAgent()
+	if !waitFor(time.Minute, func() bool { return config() == "ready" }) {
+		failf("B does not see A's assistant once it runs: %q", config())
+	} else if first, n, err := streamFrom(ctx, &http.Client{Timeout: 2 * time.Minute}, aiURL+"/language-model", ""); err != nil || n < 4 {
+		failf("a request to A's assistant through B: %d events, %v", n, err)
+	} else {
+		pass("B's assistant runs on A's: found by itself, an answer streams (%d events, first after %.1f s)", n, first.Seconds())
+	}
+	if c, _ := local("GET", aiURL+"/config", "evil.example:80", nil, 10*time.Second); c == 403 {
 		pass("B's local port refuses another Host (403)")
 	} else {
 		failf("B's local port with a wrong Host: %d", c)
 	}
 
-	// Sync: B hands over A's chain and seed (its browser then moves to it), and B's sync port reaches A's chain.
-	var hand map[string]any
-	if waitFor(3*time.Minute, func() bool {
-		_, hand = b.ctl("GET", "/control/sync-handoff", nil, 10*time.Second)
-		return hand["chain_id"] == onA.ChainID()
-	}) && hand["seed"] == testSeed {
-		pass("B's sync handoff is A's chain and seed")
-	} else {
-		failf("B's handoff: %v", hand)
-	}
-	viaB := &syncclient.Client{HTTP: &http.Client{Timeout: 90 * time.Second},
+	// Sync: B's own until both sides agree.
+	viaB := &syncclient.Client{HTTP: &http.Client{Timeout: 90 * time.Second}, UserAgent: computerUA,
 		Base: fmt.Sprintf("http://127.0.0.1:%d/v2", b.ci.SyncPort), Key: chainKey, GUID: "linktest-b"}
+	handoff := func() map[string]any {
+		_, h := b.ctl("GET", "/control/sync-handoff", nil, 10*time.Second)
+		return h
+	}
+	nothing := func(when string) {
+		_, c, _ := viaB.CommitBookmark(ctx, "linktest-refused", []byte("Yi0w"))
+		items, _, _, _ := onA.Bookmarks(ctx, 0)
+		if handoff()["chain_id"] == onB.ChainID() && c == 403 && len(items) == 0 {
+			pass("%s: B keeps its own sync, and nothing of it reaches A", when)
+		} else {
+			failf("%s: B's handoff %v, a commit with A's key %d, %d items on A", when, handoff()["chain_id"], c, len(items))
+		}
+	}
+	nothing("linked")
+	b.ctl("POST", "/control/linked/sync", map[string]bool{"want": true}, 10*time.Second)
+	device := func() map[string]any {
+		if _, d := a.ctlList("/control/devices"); len(d) == 1 {
+			return d[0]
+		}
+		return nil
+	}
+	if !waitFor(3*time.Minute, func() bool { return device()["sync"] == "asked" }) {
+		failf("A never heard B ask for sync: %v", device())
+		return
+	}
+	nothing("asked, not approved")
+	id, _ := device()["id"].(string)
+	t0 = time.Now()
+	if code, out := a.ctl("POST", "/control/devices/"+id+"/sync", map[string]bool{"approved": true}, 10*time.Second); code != 200 {
+		failf("A approves: %d %v", code, out)
+	}
+	if waitFor(3*time.Minute, func() bool { return handoff()["chain_id"] == onA.ChainID() }) && handoff()["seed"] == testSeed {
+		pass("approved: B's sync handoff is A's chain and seed after %.1f s", time.Since(t0).Seconds())
+	} else {
+		failf("approved, but B's handoff is %v", handoff()["chain_id"])
+	}
 	if r, c, err := viaB.CommitBookmark(ctx, "linktest-b-bookmark", []byte("Yi0x")); err != nil || c != 200 || r == nil {
 		failf("commit through B: %d %v", c, err)
 	} else if items, _, c, err := onA.Bookmarks(ctx, 0); err != nil || c != 200 || len(items) != 1 ||
@@ -232,6 +274,15 @@ func runPCs(args []string) {
 		failf("A did not get B's bookmark: %d %v (%d items)", c, err, len(items))
 	} else {
 		pass("sync: a bookmark committed through B's local port is on A's chain")
+	}
+	a.ctl("POST", "/control/devices/"+id+"/sync", map[string]bool{"approved": false}, 10*time.Second)
+	_, c, _ := viaB.CommitBookmark(ctx, "linktest-after", []byte("Yi0y"))
+	left := waitFor(3*time.Minute, func() bool { return handoff()["leave"] == onA.ChainID() })
+	items, _, _, _ := onA.Bookmarks(ctx, 0)
+	if c == 403 && left && handoff()["chain_id"] == onB.ChainID() && len(items) == 1 {
+		pass("turned off on A: B is refused, goes back to its own sync, and A keeps everything")
+	} else {
+		failf("turned off on A: a commit %d, B's handoff %v, %d items on A", c, handoff(), len(items))
 	}
 
 	// Unlink: B serves its own devices again; the used code is refused.
@@ -252,6 +303,32 @@ func runPCs(args []string) {
 	b.stop()
 	a.stop()
 	pass("both computers stopped")
+}
+
+// computerUA is how a computer's sync requests name it.
+const computerUA = "Chrome LINUX 160.0.0.0 (linktest)"
+
+// startAgent gives p an agent server, as its Sumo does: it proves itself with the link's key and answers as an
+// assistant whose model is set up.
+func (p *pc) startAgent() (stop func(), err error) {
+	launchKey, key := keys.Token(32), ""
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	mux.HandleFunc("GET /sumo-link/prove", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"proof": link.AgentProof(key, r.URL.Query().Get("nonce"), port)})
+	})
+	mux.HandleFunc("GET /sumo-link/config", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"state": "ready"})
+	})
+	mux.HandleFunc("POST /sumo-link/language-model", stubModel)
+	code, out := p.ctl("POST", "/control/agent-target", map[string]string{"url": srv.URL, "key": launchKey}, 10*time.Second)
+	key, _ = out["agent_key"].(string)
+	if code != 200 || key == "" {
+		srv.Close()
+		return nil, fmt.Errorf("agent-target: %d %v", code, out)
+	}
+	return srv.Close, nil
 }
 
 func (p *pc) ctlList(path string) (int, []map[string]any) {

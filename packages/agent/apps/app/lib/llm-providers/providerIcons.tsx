@@ -21,8 +21,8 @@ interface IconProps extends SVGProps<SVGSVGElement> {
 
 type IconComponent = FC<IconProps>
 
-/** SumoServe is Sumo's own server: Sumo's mark. */
-const SumoRunIcon: IconComponent = ({ size = 20, className }) => (
+/** Sumo's own: SumoServe and SumoLink. */
+const SumoIcon: IconComponent = ({ size = 20, className }) => (
   <img
     src={ProductLogo}
     alt=""
@@ -45,7 +45,8 @@ const providerIconMap: Record<ProviderType, IconComponent | null> = {
   'llama-cpp': Meta,
   // Strata has no mark in the icon set: the generic local-model glyph.
   strata: Bot,
-  'sumo-run': SumoRunIcon,
+  'sumo-run': SumoIcon,
+  'sumo-link': SumoIcon,
   bedrock: Bedrock,
   moonshot: Kimi,
   'chatgpt-pro': OpenAI,

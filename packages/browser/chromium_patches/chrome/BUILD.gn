@@ -75,17 +75,23 @@ index 6149578b26303588af89e5f9230b3f65fc727296..24576392c54daa28df212f329cd9c690
        "//chrome/browser/lifetime",
        "//chrome/browser/mac",
        "//chrome/common:buildflags",
-@@ -1366,6 +1377,9 @@ if (is_win) {
+@@ -1366,6 +1377,15 @@ if (is_win) {
      if (is_chrome_branded) {
        bundle_deps += [ ":chromecompaneros_bundle_data" ]
      }
 +
-+    # Bundle the first-run extensions in the framework resource directory.
-+    bundle_deps += [ "//chrome/browser/sumo/bundled_extensions" ]
++    # Sumo's files in the framework's Resources. Listed here, not under the code
++    # that reads them: that would copy them into every helper app as well.
++    bundle_deps += [
++      "//chrome/browser/sumo/bundled_extensions",
++      "//chrome/browser/sumo_link:link_bundle_data",
++      "//chrome/browser/sumo_shields:filters_bundle_data",
++      "//chrome/browser/sumo_tor:tor_bundle_data",
++    ]
      if (!use_static_angle) {
        bundle_deps += [ ":angle_binaries" ]
      }
-@@ -1376,6 +1390,14 @@ if (is_win) {
+@@ -1376,6 +1396,14 @@ if (is_win) {
        bundle_deps += [ ":chrome_renderer_library" ]
      }
  
@@ -100,7 +106,7 @@ index 6149578b26303588af89e5f9230b3f65fc727296..24576392c54daa28df212f329cd9c690
      configs += [ ":chrome_dll_symbol_order" ]
      if (!is_component_build && !using_sanitizer) {
        configs += [ ":chrome_dll_symbol_exports" ]
-@@ -1668,12 +1690,18 @@ if (is_win) {
+@@ -1668,12 +1696,18 @@ if (is_win) {
    }
  }
  
@@ -120,7 +126,7 @@ index 6149578b26303588af89e5f9230b3f65fc727296..24576392c54daa28df212f329cd9c690
  
    if (is_chrome_branded) {
      sources += [
-@@ -2058,6 +2086,11 @@ if (enable_separate_renderer_binary) {
+@@ -2058,6 +2092,11 @@ if (enable_separate_renderer_binary) {
      "//content/public/app",
      "//v8",
    ]

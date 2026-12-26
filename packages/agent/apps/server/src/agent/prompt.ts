@@ -44,7 +44,27 @@ You do not have a filesystem workspace in this session. Return all results direc
       '\n\nYou are in read-only chat mode. You can observe pages but cannot interact with them or modify files.'
   }
 
+  const model = describeModel(options)
+  if (model) role += `\n\n${model}`
+
   return `<role>\n${role}\n</role>`
+}
+
+/** Sumo: a provider's name and a model id are the person's or a server's text: one short line each. */
+function oneLine(text: string | undefined): string {
+  return (text ?? '')
+    .replace(/[\s<>]+/g, ' ')
+    .trim()
+    .slice(0, 120)
+}
+
+/** Sumo: what the assistant answers when asked which model it is. */
+function describeModel(options?: BuildSystemPromptOptions): string {
+  const model = oneLine(options?.model)
+  if (!model) return ''
+  const provider = oneLine(options?.providerName)
+  const name = provider ? `${provider} · ${model}` : model
+  return `Your model right now: ${name}. The user chooses it in Sumo and can change it during a chat, so this line is right even where earlier messages name another model. When asked which model or AI you are, say that you are Sumo and name this model${provider ? ' and its provider' : ''}.`
 }
 
 // -----------------------------------------------------------------------------
@@ -267,6 +287,9 @@ export interface BuildSystemPromptOptions {
   isScheduledTask?: boolean
   scheduledTaskPageId?: number
   workspaceDir?: string
+  /** Sumo: the model of this turn, and the provider as the person named it. */
+  model?: string
+  providerName?: string
   /** Sumo: a paired phone's chat. */
   onPhone?: boolean
   /** Sumo: filesystem_open is offered. */

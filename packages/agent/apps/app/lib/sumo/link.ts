@@ -26,7 +26,7 @@ export interface LinkStatus {
   linked?: boolean
 }
 
-/** GET /control/linked: this computer linked to another one (its model and sync). */
+/** GET /control/linked: this computer linked to another one. */
 export interface LinkLinked {
   linked: boolean
   reachable: boolean
@@ -34,7 +34,13 @@ export interface LinkLinked {
   error?: string
   /** this computer's sync goes to the other one's chain */
   sync: boolean
-  /** the other computer's model, OpenAI-style, on this computer only */
+  /**
+   * Sync with the other computer: "asking" (not delivered yet), "asked" (the
+   * person there has not approved it), "on", or none.
+   */
+  sync_state?: 'asking' | 'asked' | 'on'
+  sync_error?: string
+  /** the other computer's assistant model, on this computer only */
   ai_url?: string
 }
 
@@ -43,6 +49,10 @@ export interface LinkDevice {
   name: string
   created: string
   last_seen: string
+  /** none from an older helper */
+  kind?: 'phone' | 'computer'
+  /** a computer's sync: it asked for it, or it was approved here */
+  sync?: 'asked' | 'approved'
 }
 
 export interface LinkPairing {

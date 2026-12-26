@@ -20,6 +20,7 @@ const providerTypeEnum = z.enum([
   'bedrock',
   'chatgpt-pro',
   'github-copilot',
+  'sumo-link',
 ])
 
 const credentiallessProviderTypes: ReadonlySet<

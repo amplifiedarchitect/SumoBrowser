@@ -7,12 +7,23 @@
  * install's start off.
  */
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, mock } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { StartRow, SUMO_LINK_START_TIP_MAC } from './StartRow'
 import { readStartBlocked } from './sumo-link.helpers'
+
+mock.module('@wxt-dev/storage', () => ({
+  storage: {
+    defineItem: () => ({
+      getValue: async () => null,
+      setValue: async () => {},
+      watch: () => () => {},
+    }),
+  },
+}))
+
+const { StartRow, SUMO_LINK_START_TIP_MAC } = await import('./StartRow')
 
 function render(start: boolean, blocked: boolean, tray = true, isMac = false) {
   const client = new QueryClient()

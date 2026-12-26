@@ -155,7 +155,11 @@ func (h *Helper) nextStream(st *State) (string, error) {
 func (h *Helper) joinStream(st *State, id string) {
 	ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)
 	dial := h.browser.dial
-	if dial == nil {
+	switch {
+	case dial != nil:
+	case h.cfg.Browser != nil:
+		dial = h.cfg.Browser.dial
+	default:
 		dial = dialDevtools
 	}
 	local, err := dial(ctx)

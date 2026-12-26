@@ -13,13 +13,18 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import type { LinkLinked } from '@/lib/sumo/link'
+import { joinApprovedSync } from '@/lib/sumo/link-sync'
 import { cn } from '@/lib/utils'
 import {
+  describeLinkedSyncPlan,
   describeSyncDevice,
   describeSyncPlan,
+  linkedSyncPlan,
   syncPlan,
 } from './sumo-sync.helpers'
 import {
+  useAskLinkedSync,
   useJoinComputerSync,
   useLeaveSync,
   useLinkSyncHandoff,
@@ -37,20 +42,29 @@ const fail = (what: string) => (error: Error) =>
  * Sumo Sync, inside the SumoLink card: this profile's bookmarks, passwords,
  * history and settings, end-to-end encrypted, synced through this computer's
  * SumoLink. |autoStart|: the switch was
- * just turned on here, so a first chain starts by itself.
+ * just turned on here, so a first chain starts by itself. On a computer
+ * linked to another one it is the sync with that one, by its approval.
  */
 export const SumoSyncSection: FC<{
   running: boolean
+  /** undefined until SumoLink has answered */
+  linked: LinkLinked | undefined
   autoStart: boolean
   onAutoStartDone: () => void
-}> = ({ running, autoStart, onAutoStartDone }) => {
+}> = ({ running, linked, autoStart, onAutoStartDone }) => {
   const profile = useSyncStatus(running)
   const handoff = useLinkSyncHandoff(running)
-  const plan = syncPlan(profile.data, handoff.data)
+  const isLinked = linked?.linked === true
+  const plan =
+    linked && !isLinked ? syncPlan(profile.data, handoff.data) : undefined
+  const linkedPlan = isLinked
+    ? linkedSyncPlan(linked, profile.data, handoff.data)
+    : undefined
   const start = useStartSync()
   const join = useJoinComputerSync()
   const serve = useServeProfileChain()
   const leave = useLeaveSync()
+  const ask = useAskLinkedSync()
   const removeDevice = useRemoveSyncDevice()
   const reset = useResetEncryption()
   const [confirmReset, setConfirmReset] = useState(false)
@@ -60,6 +74,7 @@ export const SumoSyncSection: FC<{
     join.isPending ||
     serve.isPending ||
     leave.isPending ||
+    ask.isPending ||
     reset.isPending
 
   // Turning the Link on starts the first chain (the computer is its first
@@ -77,11 +92,20 @@ export const SumoSyncSection: FC<{
     }
   }, [plan, autoStart, onAutoStartDone, start, serve])
 
+  // Approved over there: the profile that asked joins without another click.
+  const canJoin = linkedPlan?.kind === 'join'
+  useEffect(() => {
+    if (canJoin) void joinApprovedSync().catch(() => undefined)
+  }, [canJoin])
+
   if (!running) return null
   const line = plan
     ? describeSyncPlan(plan)
-    : { text: 'Loading sync status…', tone: 'wait' as const }
-  const devices = plan?.kind === 'on' ? (profile.data?.devices ?? []) : []
+    : linkedPlan
+      ? describeLinkedSyncPlan(linkedPlan)
+      : { text: 'Loading sync status…', tone: 'wait' as const }
+  const isOn = plan?.kind === 'on' || linkedPlan?.kind === 'on'
+  const devices = isOn ? (profile.data?.devices ?? []) : []
 
   return (
     <div className="space-y-3 border-border border-t pt-4">
@@ -90,7 +114,8 @@ export const SumoSyncSection: FC<{
           <Label>Sync</Label>
           <p className="text-muted-foreground text-xs">
             Bookmarks, passwords, history and settings, encrypted with a key
-            only your devices hold. Synced through this computer, with no
+            only your devices hold. Synced through{' '}
+            {isLinked ? 'the other computer' : 'this computer'}, with no
             account.
           </p>
         </div>
@@ -104,7 +129,29 @@ export const SumoSyncSection: FC<{
             Turn on sync
           </Button>
         )}
-        {plan?.kind === 'join' && (
+        {linkedPlan?.kind === 'ask' && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => ask.mutate(true, { onError: fail('Asking') })}
+          >
+            Sync with the other computer
+          </Button>
+        )}
+        {linked?.sync_state && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              ask.mutate(false, { onError: fail('Turning sync off') })
+            }
+          >
+            {linked.sync_state === 'on' ? 'Turn off sync' : 'Cancel'}
+          </Button>
+        )}
+        {(plan?.kind === 'join' || canJoin) && (
           <Button
             variant="outline"
             size="sm"
@@ -143,6 +190,9 @@ export const SumoSyncSection: FC<{
         )}
         {line.text}
       </p>
+      {linked?.sync_error && (
+        <p className="text-muted-foreground text-xs">{linked.sync_error}</p>
+      )}
 
       {devices.length > 0 && (
         <ul className="divide-y divide-border rounded-lg border border-border">

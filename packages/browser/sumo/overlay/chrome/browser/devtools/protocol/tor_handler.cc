@@ -8,6 +8,7 @@
 #include "base/functional/bind.h"
 #include "chrome/browser/devtools/devtools_browser_context_manager.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/sumo_tor/sumo_tor_launcher.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
@@ -51,7 +52,7 @@ Profile* TorHandler::GetDefaultProfile() const {
   }
   BrowserWindowInterface* bwi =
       GetLastActiveBrowserWindowInterfaceWithAnyProfile();
-  return bwi ? bwi->GetProfile() : nullptr;
+  return bwi ? bwi->GetProfile() : ProfileManager::GetLastUsedProfile();
 }
 
 Response TorHandler::GetStatus(

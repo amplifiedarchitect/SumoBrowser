@@ -157,6 +157,8 @@ export type SumoChatRequest = z.infer<typeof SumoChatRequestSchema>
  */
 export type HydratedSumoChatRequest = SumoChatRequest & {
   provider: NonNullable<SumoChatRequest['provider']>
+  /** Sumo: the stored provider's name, for the assistant's answer about its model. */
+  providerName?: string
   target: { type: 'sumo'; providerId: string }
 }
 

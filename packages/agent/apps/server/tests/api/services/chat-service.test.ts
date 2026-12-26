@@ -833,6 +833,117 @@ describe('ChatService chat/agent mode switches', () => {
   })
 })
 
+describe('ChatService model switches', () => {
+  interface Turn {
+    resolvedConfig: {
+      model: string
+      liveModel?: string
+      providerName?: string
+    }
+  }
+
+  /** One chat, one turn per entry; `before` changes what the next turn finds. */
+  async function turns(steps: Array<{ before: () => void; request?: object }>) {
+    streamResponseHandler = async ({ onFinish, uiMessages }) => {
+      await onFinish({ messages: uiMessages ?? [] })
+      return new Response('ok')
+    }
+    const service = new ChatService({
+      sessionStore: createSessionStore() as never,
+      klavis: createKlavisStub() as never,
+      browser: {
+        resolveTabIds: mock(async () => new Map()),
+        closePage: mock(async () => {}),
+      } as never,
+      registry: {} as never,
+    })
+    const before = createAgentSpy.mock.calls.length
+    const conversationId = crypto.randomUUID()
+    const agents: MockAgent[] = []
+    for (const step of steps) {
+      step.before()
+      agents.push(createFakeAgent())
+      agentToReturn = agents.at(-1)
+      await service.processMessage(
+        {
+          target: SUMO_TARGET,
+          conversationId,
+          message: 'what model are you?',
+          mode: 'agent',
+          persist: false,
+          ...step.request,
+        } as never,
+        new AbortController().signal,
+      )
+    }
+    const made = createAgentSpy.mock.calls
+      .slice(before)
+      .map(([config]) => (config as Turn).resolvedConfig)
+    return { made, agents }
+  }
+
+  const select = (provider: string, model: string, baseUrl?: string) => () => {
+    resolveLLMConfigSpy.mockImplementation(
+      async () => ({ provider, model, apiKey: 'test-key', baseUrl }) as never,
+    )
+  }
+
+  it('goes on with the new model, told its name, when the user switches mid-chat', async () => {
+    const { made, agents } = await turns([
+      {
+        before: select('openai', 'gpt-5'),
+        request: { providerName: 'OpenAI' },
+      },
+      {
+        before: select('openai', 'gpt-5'),
+        request: { providerName: 'OpenAI' },
+      },
+      {
+        before: select('anthropic', 'claude-sonnet-4-6'),
+        request: { providerName: 'My Claude' },
+      },
+    ])
+    expect(made.map((c) => [c.providerName, c.model])).toEqual([
+      ['OpenAI', 'gpt-5'],
+      ['My Claude', 'claude-sonnet-4-6'],
+    ])
+    expect(agents[0]?.dispose).toHaveBeenCalledTimes(1)
+    // The chat itself goes on.
+    const asked = agents[2]?.messages.filter((m) => m.role === 'user')
+    expect(asked).toHaveLength(3)
+  })
+
+  it('names the model SumoServe runs now, not the one the provider was saved with', async () => {
+    let running = 'qwen4-35b-a3b'
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: () => Response.json({ max_context: 65536, model: running }),
+    })
+    try {
+      const saved = select(
+        'sumo-run',
+        'qwen4-35b-a3b',
+        `http://127.0.0.1:${server.port}/v1`,
+      )
+      const { made } = await turns([
+        { before: saved },
+        {
+          before: () => {
+            running = 'nemochonk-nano-95b-a7b'
+          },
+        },
+      ])
+      expect(made.map((c) => c.liveModel)).toEqual([
+        'qwen4-35b-a3b',
+        'nemochonk-nano-95b-a7b',
+      ])
+    } finally {
+      server.stop(true)
+    }
+  })
+})
+
 describe('ChatService single-rebuild reconciliation', () => {
   beforeEach(() => {
     resolveLLMConfigSpy.mockImplementation(async () => ({

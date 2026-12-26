@@ -1,6 +1,6 @@
 {
   "name": "@sumo/server",
-  "version": "0.0.226",
+  "version": "0.0.228",
   "minBrowserVersion": "160.5.8195.35",
   "description": "Sumo server",
   "type": "module",

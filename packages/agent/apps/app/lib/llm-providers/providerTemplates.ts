@@ -199,6 +199,7 @@ const KEYLESS_PROVIDERS: ReadonlySet<ProviderType> = new Set([
   'llama-cpp',
   'strata',
   'sumo-run',
+  'sumo-link',
 ])
 
 export function isKeylessProvider(type: ProviderType): boolean {
@@ -224,6 +225,7 @@ const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
   'llama-cpp': LLAMA_CPP_DEFAULT_BASE_URL,
   strata: STRATA_DEFAULT_BASE_URL,
   'sumo-run': SUMO_RUN_DEFAULT_BASE_URL,
+  'sumo-link': '', // the link's own address, set as this computer links
   bedrock: '',
 }
 

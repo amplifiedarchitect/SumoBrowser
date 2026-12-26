@@ -10,7 +10,9 @@ import {
   linkControl,
 } from '@/lib/sumo/link'
 import { SUMO_PREFS } from '@/lib/sumo/prefs'
+import { syncLinkProvider } from '@/modules/llm-providers/link-provider'
 import { readStartBlocked } from './sumo-link.helpers'
+import { serveComputerSync } from './sumo-sync.hooks'
 
 const ENABLED_KEY = ['sumo-link-enabled'] as const
 const TRAY_KEY = ['sumo-link-tray-on-close'] as const
@@ -177,6 +179,23 @@ export function usePairCode() {
   })
 }
 
+/** A code for another computer: its own pairing, which gives the assistant only. */
+export function useComputerCode() {
+  return useMutation({
+    mutationFn: async () => {
+      const { payload } = await linkControl<LinkPairing>('pair/start', {
+        method: 'POST',
+        body: { kind: 'computer' },
+      })
+      const code = await linkControl<{ code: string; expires: string }>(
+        'pair/code',
+        { method: 'POST', body: { text: payload } },
+      )
+      return { ...code, payload }
+    },
+  })
+}
+
 /** Close: the pairing and its code stop working now, not at their expiry (a used one is a 404: fine). */
 export function usePairCancel() {
   return useMutation({
@@ -200,15 +219,34 @@ export function useLinked(running: boolean) {
   })
 }
 
-/** Links this computer to the one showing the code (Tor: up to a few minutes). */
+const ASSISTANT_KEY = ['sumo-link-assistant'] as const
+
+/** What the other computer's assistant says now; the SumoLink provider follows it. */
+export function useLinkAssistant(reachable: boolean) {
+  return useQuery({
+    queryKey: ASSISTANT_KEY,
+    queryFn: () => syncLinkProvider({ ask: true }),
+    enabled: reachable,
+    refetchInterval: 15_000,
+  })
+}
+
+/**
+ * Links this computer to the one showing the code (Tor: up to a few minutes),
+ * and gives what that one's assistant says: SumoLink is a provider here then.
+ */
 export function useLinkByCode() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (code: string) =>
-      linkControl<{ linked: boolean }>('linked', {
+    mutationFn: async (code: string) => {
+      await linkControl<{ linked: boolean }>('linked', {
         method: 'POST',
         body: { code },
-      }),
+      })
+      const assistant = await syncLinkProvider({ ask: true }).catch(() => null)
+      queryClient.setQueryData(ASSISTANT_KEY, assistant)
+      return assistant
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LINKED_KEY })
       queryClient.invalidateQueries({ queryKey: STATUS_KEY })
@@ -219,8 +257,13 @@ export function useLinkByCode() {
 export function useUnlink() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => linkControl('linked', { method: 'DELETE' }),
+    mutationFn: async () => {
+      await linkControl('linked', { method: 'DELETE' })
+      // The provider goes with the link; if not now, the background removes it.
+      await syncLinkProvider().catch(() => null)
+    },
     onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ASSISTANT_KEY })
       queryClient.invalidateQueries({ queryKey: LINKED_KEY })
       queryClient.invalidateQueries({ queryKey: STATUS_KEY })
     },
@@ -233,6 +276,21 @@ export function useRemoveDevice() {
     mutationFn: (id: string) =>
       linkControl(`devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: DEVICES_KEY }),
+  })
+}
+
+/** Approves the sync a linked computer asked for, or turns it off. */
+export function useApproveDeviceSync() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, approved }: { id: string; approved: boolean }) => {
+      if (approved) await serveComputerSync()
+      return linkControl(`devices/${encodeURIComponent(id)}/sync`, {
+        method: 'POST',
+        body: { approved },
+      })
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: DEVICES_KEY }),
   })
 }
 

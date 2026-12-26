@@ -42,9 +42,9 @@ copy("tor_binary") {
 }
 
 # macOS: the same folder inside the framework's Resources (base::DIR_ASSETS on
-# Mac); the framework bundle collects it through sumo_tor's deps. tor loads
-# libevent from @executable_path. bos_build/steps/sign/macos.py signs tor,
-# lyrebird and the dylib there.
+# Mac), collected by //chrome:chrome_framework. tor loads libevent from
+# @executable_path. bos_build/steps/sign/macos.py signs tor, lyrebird and the
+# dylib there.
 if (is_mac) {
   bundle_data("tor_bundle_data") {
     sources = _tor_files + [
@@ -80,9 +80,6 @@ source_set("sumo_tor") {
     data_deps = [ ":tor_binary" ]
   }
   public_deps = [ ":bridges" ]
-  if (is_mac) {
-    public_deps += [ ":tor_bundle_data" ]
-  }
   deps = [
     "//base",
     "//chrome/browser:browser_process",

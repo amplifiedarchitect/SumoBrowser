@@ -16,6 +16,7 @@ import {
   buildProviderActions,
   providerDescription,
 } from './configured-targets.helpers'
+import { LinkProviderStatus } from './LinkProviderStatus'
 
 export interface ConfiguredTargetsListProps {
   providers: LlmProviderConfig[]
@@ -75,7 +76,13 @@ export const ConfiguredTargetsList: FC<ConfiguredTargetsListProps> = ({
               key={provider.id}
               id={provider.id}
               name={provider.name}
-              description={providerDescription(provider)}
+              description={
+                provider.type === 'sumo-link' ? (
+                  <LinkProviderStatus model={provider.modelId} />
+                ) : (
+                  providerDescription(provider)
+                )
+              }
               icon={<ProviderIcon type={provider.type} size={20} />}
               kind="model"
               isSelected={selectedProviderId === provider.id}

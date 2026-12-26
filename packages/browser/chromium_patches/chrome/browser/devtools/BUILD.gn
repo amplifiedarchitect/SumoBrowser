@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/devtools/BUILD.gn b/chrome/browser/devtools/BUILD.gn
-index 7457edde34651784643b65a4c084e9ed9f95a027..b99df515beee7974fea2451a69be5525ac8b65b5 100644
+index 7457edde34651784643b65a4c084e9ed9f95a027..9bf639eba620803e8cfab4e7455b4ec6f8ff2bf1 100644
 --- a/chrome/browser/devtools/BUILD.gn
 +++ b/chrome/browser/devtools/BUILD.gn
 @@ -40,6 +40,14 @@ if (enable_devtools_frontend) {
@@ -46,10 +46,11 @@ index 7457edde34651784643b65a4c084e9ed9f95a027..b99df515beee7974fea2451a69be5525
        "//chrome/browser/ui/media_router",
        "//chrome/browser/ui/startup",
        "//chrome/browser/ui/views/frame:contents_web_view",
-@@ -492,7 +511,11 @@ static_library("devtools") {
+@@ -492,7 +511,12 @@ static_library("devtools") {
        "//components/media_router/common/mojom:media_router",
        "//components/origin_gating/core",
        "//components/payments/content",
++      "//components/performance_manager",
 +      "//components/bookmarks/browser",
 +      "//components/history/core/browser",
        "//components/private_verification_tokens/common:private_verification_tokens_database",
@@ -58,7 +59,7 @@ index 7457edde34651784643b65a4c084e9ed9f95a027..b99df515beee7974fea2451a69be5525
        "//components/security_state/content",
        "//components/subresource_filter/content/browser",
        "//components/web_package",
-@@ -511,8 +534,16 @@ static_library("devtools") {
+@@ -511,8 +535,16 @@ static_library("devtools") {
        "devtools_navigation_gating_service_factory.h",
        "devtools_navigation_throttle.cc",
        "devtools_navigation_throttle.h",

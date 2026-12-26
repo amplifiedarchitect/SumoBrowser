@@ -23,8 +23,10 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("GET /control/linked", s.handleLinked)
 	mux.HandleFunc("POST /control/linked", s.handleLink)
 	mux.HandleFunc("DELETE /control/linked", s.handleUnlink)
+	mux.HandleFunc("POST /control/linked/sync", s.handleLinkedSync)
 	mux.HandleFunc("GET /control/devices", s.handleDevices)
 	mux.HandleFunc("DELETE /control/devices/{id}", s.handleRemoveDevice)
+	mux.HandleFunc("POST /control/devices/{id}/sync", s.handleDeviceSync)
 	mux.HandleFunc("POST /control/reset-address", s.handleResetAddress)
 	mux.HandleFunc("POST /control/sync-chain", s.handleSyncChain)
 	mux.HandleFunc("POST /control/reset-encryption", s.handleResetEncryption)
@@ -102,7 +104,17 @@ func PairPayload(onion, bootstrapPriv, token string) string {
 	return "sumo-link://pair?" + q.Encode()
 }
 
-func (s *Server) handlePairStart(w http.ResponseWriter, _ *http.Request) {
+// handlePairStart starts a pairing. {"kind": "computer"} makes it one for a computer: whatever pairs with it
+// is held to a computer's rules, also a helper too old to say what it is.
+func (s *Server) handlePairStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind string `json:"kind"`
+	}
+	_ = readJSON(r, &req) // older assistants send no body
+	if req.Kind != "" && req.Kind != kindPhone && req.Kind != kindComputer {
+		fail(w, http.StatusBadRequest, "kind must be phone or computer")
+		return
+	}
 	if s.linked() != nil {
 		fail(w, http.StatusConflict, errLinked.Error())
 		return
@@ -116,7 +128,7 @@ func (s *Server) handlePairStart(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	exp := s.cfg.Now().Add(s.cfg.PairTTL)
 	s.st.Pairings = append(s.st.Pairings, &Pairing{ID: keys.Token(8), ClientPub: kp.Public,
-		TokenHash: keys.Hash(tok), Expires: exp})
+		TokenHash: keys.Hash(tok), Expires: exp, Kind: req.Kind})
 	s.mu.Unlock()
 	if err := s.reconfigure(); err != nil {
 		fail(w, http.StatusServiceUnavailable, "tor: "+err.Error())
@@ -136,13 +148,16 @@ type DeviceView struct {
 	Name     string    `json:"name"`
 	Created  time.Time `json:"created"`
 	LastSeen time.Time `json:"last_seen"`
+	Kind     string    `json:"kind,omitempty"`
+	Sync     string    `json:"sync,omitempty"` // a computer's: "", "asked" or "approved"
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	out := []DeviceView{}
 	for _, d := range s.st.Devices {
-		out = append(out, DeviceView{ID: d.ID, Name: d.Name, Created: d.Created, LastSeen: d.LastSeen})
+		out = append(out, DeviceView{ID: d.ID, Name: d.Name, Created: d.Created, LastSeen: d.LastSeen,
+			Kind: d.Kind, Sync: d.Sync})
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, out)
@@ -169,6 +184,7 @@ func (s *Server) handleRemoveDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.revokeDevice(id) // its open chats and browser streams end now
+	s.revokeDevice(syncLife(id))
 	s.dropHub(id)
 	if err := s.reconfigure(); err != nil {
 		fail(w, http.StatusServiceUnavailable, "removed; tor: "+err.Error())
@@ -274,6 +290,11 @@ func (s *Server) handleSyncChain(w http.ResponseWriter, r *http.Request) {
 	}
 	id := req.ChainID
 	s.mu.Lock()
+	if id == s.st.LinkLeave || (id == s.st.LinkChain && s.st.LinkSync == linkOn) {
+		s.mu.Unlock()
+		fail(w, http.StatusConflict, "this is another computer's sync chain")
+		return
+	}
 	cur := s.st.SyncChain
 	if cur == "" || (cur == id && s.st.SyncSeed == "" && req.Seed != "") {
 		s.st.SyncChain = id
@@ -316,16 +337,20 @@ func (s *Server) handleResetEncryption(w http.ResponseWriter, r *http.Request) {
 
 // handleSyncHandoff gives the chain this PC serves and its seed, if the
 // browser gave one: another profile joins with it, and a profile whose sync is
-// refused (still on the old chain after a reset) moves to it with no typing.
+// refused (still on the old chain after a reset) moves to it with no typing. "leave": a profile still on that
+// chain (another computer's, whose sync ended here) leaves it.
 func (s *Server) handleSyncHandoff(w http.ResponseWriter, r *http.Request) {
 	if chain, seed, ok := s.linkHandoff(); ok { // linked: the other computer's chain (linked.go)
 		writeJSON(w, http.StatusOK, map[string]string{"chain_id": chain, "seed": seed})
 		return
 	}
 	s.mu.Lock()
-	chain, seed := s.st.SyncChain, s.st.SyncSeed
+	out := map[string]string{"chain_id": s.st.SyncChain, "seed": s.st.SyncSeed}
+	if s.st.LinkLeave != "" {
+		out["leave"] = s.st.LinkLeave
+	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]string{"chain_id": chain, "seed": seed})
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleAITarget(w http.ResponseWriter, r *http.Request) {

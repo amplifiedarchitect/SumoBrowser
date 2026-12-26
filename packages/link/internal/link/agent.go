@@ -207,22 +207,11 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request, dev *Device
 		return
 	}
 	s.mu.Lock()
-	raw, model, key, launchKey := s.st.AgentTarget, s.st.AITarget, s.agentKey, s.launchKey
+	model := s.st.AITarget
 	s.mu.Unlock()
-	if raw == "" {
-		fail(w, http.StatusServiceUnavailable, "the PC's assistant is not running")
-		return
-	}
-	target, err := LocalTarget(raw)
+	target, launchKey, err := s.provenAgent(r.Context())
 	if err != nil {
-		fail(w, http.StatusServiceUnavailable, "the PC's assistant address is not local")
-		return
-	}
-	// Whatever answers on the port must prove it is this PC's Sumo before it
-	// learns anything of the phone (its chat, its id, its browser's port):
-	// with Sumo closed, any program could hold that port.
-	if err := proveAgent(r.Context(), target, key, launchKey); err != nil {
-		log.Printf("phone chat held back: the agent server did not prove itself: %v", err)
+		log.Printf("phone chat held back: %v", err)
 		fail(w, http.StatusServiceUnavailable, "the PC's assistant is not running: open Sumo on the PC")
 		return
 	}
@@ -233,24 +222,10 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request, dev *Device
 	}
 	p := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.Out.URL.Scheme, pr.Out.URL.Host = target.Scheme, target.Host
-			pr.Out.URL.Path, pr.Out.URL.RawPath = target.Path+rest, ""
-			pr.Out.Host = target.Host
 			files := phoneFilesPort(pr.In.Header.Get(phoneFilesHeader))
-			// Nothing the phone sent speaks for the PC: its token, cookies,
-			// referrer and any header of ours are dropped, then ours are set.
-			for k := range pr.Out.Header {
-				if strings.HasPrefix(strings.ToLower(k), "x-sumo-") {
-					pr.Out.Header.Del(k)
-				}
-			}
-			pr.Out.Header.Del("Authorization")
-			pr.Out.Header.Del("Cookie")
-			pr.Out.Header.Del("Referer")
-			pr.Out.Header.Set("Origin", sumoAppOrigin)
+			toAgent(pr, target, rest, launchKey)
 			pr.Out.Header.Set(phoneCDPHeader, strconv.Itoa(hub.port))
 			pr.Out.Header.Set(phoneDeviceHeader, dev.ID)
-			pr.Out.Header.Set(launchKeyHeader, launchKey)
 			if model != "" {
 				pr.Out.Header.Set(phoneModelHeader, model)
 			}
@@ -310,6 +285,25 @@ func LaunchKeyProof(launchKey, nonce string) string {
 	m := hmac.New(sha256.New, []byte(launchKey))
 	m.Write([]byte(launchProofPrefix + nonce))
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+// provenAgent is this computer's agent server and its launch key, once it proved it is this computer's Sumo.
+// Nothing of a paired device reaches it before: with Sumo closed, any program could hold that port.
+func (s *Server) provenAgent(ctx context.Context) (*url.URL, string, error) {
+	s.mu.Lock()
+	raw, key, launchKey := s.st.AgentTarget, s.agentKey, s.launchKey
+	s.mu.Unlock()
+	if raw == "" {
+		return nil, "", errors.New("no agent server is set")
+	}
+	target, err := LocalTarget(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := proveAgent(ctx, target, key, launchKey); err != nil {
+		return nil, "", fmt.Errorf("the agent server did not prove itself: %w", err)
+	}
+	return target, launchKey, nil
 }
 
 func proveAgent(ctx context.Context, target *url.URL, key, launchKey string) error {

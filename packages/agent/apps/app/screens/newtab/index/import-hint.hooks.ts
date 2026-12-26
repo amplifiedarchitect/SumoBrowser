@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react'
 import { importHintDismissedAtStorage } from '@/lib/onboarding/onboardingStorage'
+import { getSumoAdapter } from '@/lib/sumo/adapter'
+import { resolveImportHint } from './import-hint.helpers'
 
-const DISMISS_DURATION = 7 * 24 * 60 * 60 * 1000
-
-function isEligible(dismissedAt: number | null): boolean {
-  return !dismissedAt || Date.now() - dismissedAt >= DISMISS_DURATION
-}
-
-/** Delays the import prompt on home visits while honoring its saved dismissal. */
+/** Delays the import prompt on home visits; a Sumo that syncs never shows it. */
 export function useShowImportHint(): boolean {
   const [show, setShow] = useState(false)
 
@@ -16,10 +12,14 @@ export function useShowImportHint(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined
 
     async function resolve() {
-      const importDismissedAt = await importHintDismissedAtStorage.getValue()
+      const eligible = await resolveImportHint({
+        dismissedAt: () => importHintDismissedAtStorage.getValue(),
+        dismiss: (at) => importHintDismissedAtStorage.setValue(at),
+        syncStatus: () => getSumoAdapter().getSyncStatus(),
+      })
       if (cancelled) return
 
-      if (isEligible(importDismissedAt)) {
+      if (eligible) {
         timer = setTimeout(() => {
           if (!cancelled) setShow(true)
         }, 2000)

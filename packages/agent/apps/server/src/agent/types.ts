@@ -23,6 +23,10 @@ export interface ResolvedAgentConfig {
   provider: LLMProvider
   providerId?: string
   model: string
+  /** Sumo: the provider as the person named it in Settings. */
+  providerName?: string
+  /** Sumo: what a SumoServe or Strata server runs now, when it differs from the saved model. */
+  liveModel?: string
   apiKey?: string
   baseUrl?: string
   headers?: Record<string, string>

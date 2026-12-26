@@ -31,6 +31,7 @@ import {
   createMockLanguageModel,
   shouldUseMockLLM,
 } from './mock-language-model'
+import { createSumoLinkModel } from './sumo-link-model'
 import type { ResolvedLLMConfig } from './types'
 
 type ProviderFactory = (config: ResolvedLLMConfig) => LanguageModel
@@ -208,6 +209,7 @@ const PROVIDER_FACTORIES: Record<string, ProviderFactory> = {
   [LLM_PROVIDERS.LLAMA_CPP]: createLlamaCppModel,
   [LLM_PROVIDERS.STRATA]: createStrataModel,
   [LLM_PROVIDERS.SUMO_RUN]: createSumoRunModel,
+  [LLM_PROVIDERS.SUMO_LINK]: createSumoLinkModel,
   [LLM_PROVIDERS.BEDROCK]: createBedrockModel,
   [LLM_PROVIDERS.OPENAI_COMPATIBLE]: createOpenAICompatibleModel,
   [LLM_PROVIDERS.MOONSHOT]: createMoonshotModel,

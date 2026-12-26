@@ -66,6 +66,7 @@ features:
       - chrome/browser/mac/initial_prefs.mm
       - chrome/browser/ui/cocoa/applescript/scripting.sdef
       - chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
+      - chrome/tools/build/mac/infoplist_strings_util.cc
       # Profile taskbar icons redrawn when the wrestler art changes
       - chrome/browser/profiles/profile_shortcut_manager_win.cc
       - chrome/common/chrome_paths.cc
@@ -375,6 +376,9 @@ features:
       - chrome/browser/devtools/protocol/browser_handler_android.cc
       - chrome/browser/devtools/protocol/browser_handler_android.h
       - chrome/browser/devtools/protocol/devtools_protocol_browsertest.cc
+      # Agent tabs keep a front tab's process priority
+      - chrome/browser/devtools/protocol/emulation_handler.cc
+      - chrome/browser/devtools/protocol/emulation_handler.h
       - chrome/browser/devtools/protocol/history_handler.cc
       - chrome/browser/devtools/protocol/history_handler.h
       # Content-level delegate

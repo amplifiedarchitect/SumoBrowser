@@ -148,7 +148,7 @@ export function createApiRoutes(deps: CreateApiRoutesDeps) {
       )
       // Sumo Link: this server proves to the link that it is the PC's Sumo
       // before a phone's chat comes to it (sumo-link.ts).
-      .route('/sumo-link', createSumoLinkRoutes({ port }))
+      .route('/sumo-link', createSumoLinkRoutes({ port, sumoId, activity }))
       // Protected routes. The extension-origin auth middleware is applied per
       // path prefix (Hono's `/prefix/*` also matches the bare list route), so
       // unregistered paths stay 404 and public routes are untouched. Routes are

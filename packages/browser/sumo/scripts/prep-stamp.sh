@@ -21,4 +21,5 @@ else
   BINS=("$R/sumo_server/linux-x64/resources/bin/sumo_server" "$R/sumo_link/linux-x64/sumo-link" "$R/sumo_tor/linux-x64/tor")
   TAG=" os=$OS"
 fi
+sumo_release_tree_clean 2>/dev/null || TAG+=" uncommitted"   # a release never takes over a tree prepped from uncommitted code
 echo "$(git -C "$SUMO_REPO" rev-parse HEAD) $(git -C "$CHROMIUM_SRC" rev-parse HEAD) $(sha1sum $R/sumo_agent/*.crx "${BINS[@]}" | awk '{print $1}' | paste -sd' ') $ONBOARD$TAG"

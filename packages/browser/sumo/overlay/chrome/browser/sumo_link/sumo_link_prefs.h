@@ -27,7 +27,7 @@ inline constexpr char kTrayNoticePref[] = "sumo.link.tray_notice";
 
 // Local State, on by default: while SumoLink and its tray setting are on, Sumo
 // starts with the computer, into the tray with no window, so the phone reaches
-// this computer after a restart too.
+// this computer after a restart too. A Mac has no tray setting: SumoLink alone.
 inline constexpr char kStartAtLoginPref[] = "sumo.link.start_at_login";
 // Local State, written by SumoLinkManager: that setting is on and Windows keeps
 // Sumo's startup task off (the Store package only). The settings page says so;

@@ -142,7 +142,7 @@ sumo_official_gn_args() {
 # Official build (SUMO_OFFICIAL=1)
 sumo_official_build = true
 sumo_update_public_key = "${SUMO_UPDATE_PUBLIC_KEY}"
-sumo_notices_public_keys = [ "${SUMO_NOTICES_PUBLIC_KEYS/,/\", \"}" ]
+sumo_notices_public_keys = [ "${SUMO_NOTICES_PUBLIC_KEYS%,*}", "${SUMO_NOTICES_PUBLIC_KEYS#*,}" ]
 sumo_release_number = ${SUMO_RELEASE}
 EOF
 }

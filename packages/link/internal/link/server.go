@@ -92,6 +92,9 @@ type Server struct {
 	linkMu  sync.Mutex
 	link    LinkHalf
 	linking bool // a link by code is under way (s.mu): one at a time
+	// linkSyncErr is why asking for sync got no answer (s.mu); linkSyncKick wakes the loop that asks.
+	linkSyncErr  string
+	linkSyncKick chan struct{}
 
 	phone, control, syncSrv *http.Server
 	stop                    chan struct{}
@@ -122,13 +125,18 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("lock down %s: %w", cfg.DataDir, err)
 	}
 	s := &Server{cfg: cfg, statePath: filepath.Join(cfg.DataDir, "state.json"),
-		controlToken: keys.Token(32), agentKey: keys.Token(32), uploaded: map[string]bool{}, stop: make(chan struct{})}
+		controlToken: keys.Token(32), agentKey: keys.Token(32), uploaded: map[string]bool{}, stop: make(chan struct{}),
+		linkSyncKick: make(chan struct{}, 1)}
 	s.newCode = paircode.New
 	st, err := loadState(s.statePath)
 	if err != nil {
 		return nil, fmt.Errorf("state.json: %w", err)
 	}
 	s.st = st
+	if st.LinkSync == "" && st.LinkSeed != "" { // linked by a helper that took sync without approval
+		s.endLinkSync()
+		s.save()
+	}
 	return s, nil
 }
 

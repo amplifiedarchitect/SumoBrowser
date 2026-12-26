@@ -51,7 +51,7 @@ func (h *Helper) startTor() {
 // torLoop keeps tor running until Quit: if it exits, it starts again.
 func (h *Helper) torLoop() {
 	for {
-		p, err := tor.Start(h.ctx, tor.Options{Exe: h.cfg.TorExe, Launcher: h.cfg.Launcher,
+		p, err := tor.Start(h.ctx, tor.Options{Exe: h.cfg.TorExe, Launcher: h.cfg.Launcher, Run: h.cfg.RunTor,
 			DataDir: filepath.Join(h.cfg.Dir, "tor"),
 			// Only .onion through this SOCKS port: another app on the phone can't borrow it as a proxy.
 			Extra: []string{"SocksPort auto OnionTrafficOnly"}})
@@ -205,6 +205,7 @@ func (h *Helper) call(ctx context.Context, onion, token, method, path string, bo
 			return 0, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set(kindHeader, h.kind())
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}

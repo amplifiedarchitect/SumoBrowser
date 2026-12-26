@@ -44,9 +44,16 @@ type Config struct {
 	Key      []byte   // 32 bytes: state.bin is encrypted with it; the app keeps it in the phone's key store
 	TorExe   string   // tor, or what Launcher runs (Android: "<apk>!/lib/arm64-v8a/libTor.so")
 	Launcher []string // Android: [/system/bin/linker64]; empty: TorExe runs itself
+	// RunTor runs tor inside this process, in place of TorExe (iOS).
+	RunTor func(args []string) error
+	// Browser reaches a browser that is part of this process (iOS); nil: the DevTools socket of the app's own.
+	Browser *AppBrowser
 	// NoBrowser: this device never lends its browser to the PC's agent (a computer linked to another one:
 	// SumoLink never lets one computer drive another).
 	NoBrowser bool
+	// Kind is what this device says it is on every request to the PC: "phone" (also when empty) or
+	// "computer". The PC gives a computer the assistant only, and sync once approved.
+	Kind string
 }
 
 // Helper is one phone's Sumo Link.
@@ -159,6 +166,16 @@ var fileHostRE = regexp.MustCompile(`^([0-9a-f]{32})\.localhost:([0-9]+)$`)
 
 // filesHeader tells the PC the port those addresses use.
 const filesHeader = "X-Sumo-Phone-Files"
+
+// kindHeader: what this device is (Config.Kind), on every request to the PC.
+const kindHeader = "X-Sumo-Link-Kind"
+
+func (h *Helper) kind() string {
+	if h.cfg.Kind == "" {
+		return "phone"
+	}
+	return h.cfg.Kind
+}
 
 // serveFile answers a page's request for a file of the PC's folder. The token
 // in the name is the permission; the PC checks it, the phone and the path.
@@ -284,6 +301,7 @@ func (h *Helper) proxy(w http.ResponseWriter, r *http.Request, path func(*State)
 			pr.Out.URL.Scheme, pr.Out.URL.Host, pr.Out.Host = "http", onion, onion
 			pr.Out.URL.Path, pr.Out.URL.RawPath = path(st), ""
 			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Set(kindHeader, h.kind())
 			if asPhone {
 				pr.Out.Header.Set("Authorization", "Bearer "+st.Token)
 				pr.Out.Header.Set(filesHeader, strconv.Itoa(h.port))
@@ -502,6 +520,19 @@ func (h *Helper) ServeSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.proxy(w, r, func(st *State) string { return "/s/" + st.Token + p }, false)
+}
+
+// Call sends one request to the PC as this device, once tor is up; out gets its JSON answer. It tries again
+// until ctx ends; an HTTP answer, whatever its status, ends it.
+func (h *Helper) Call(ctx context.Context, method, path string, body, out any) (int, error) {
+	st := h.state()
+	if st == nil {
+		return 0, errNotPaired
+	}
+	if err := h.waitTor(ctx); err != nil {
+		return 0, err
+	}
+	return h.call(ctx, st.Onion, st.Token, method, path, body, out)
 }
 
 // AIPath is where ServeAI answers: the PC's model, as an OpenAI-style base path (the secret in it).

@@ -8,6 +8,7 @@
 
 #include "chrome/browser/devtools/devtools_browser_context_manager.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/sumo_shields/sumo_shields_site_settings.h"
 #include "chrome/browser/sumo_shields/sumo_shields_tab_helper.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -106,10 +107,10 @@ Profile* ShieldsHandler::GetDefaultProfile() const {
   if (host && host->GetBrowserContext()) {
     return Profile::FromBrowserContext(host->GetBrowserContext());
   }
-  // Browser-level targets have no BrowserContext; use the active window's.
+  // Browser-level targets have no BrowserContext; use the active window's, or the last used one if none is open.
   BrowserWindowInterface* bwi =
       GetLastActiveBrowserWindowInterfaceWithAnyProfile();
-  return bwi ? bwi->GetProfile() : nullptr;
+  return bwi ? bwi->GetProfile() : ProfileManager::GetLastUsedProfile();
 }
 
 Response ShieldsHandler::Resolve(

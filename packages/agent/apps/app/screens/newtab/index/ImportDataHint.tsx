@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { importHintDismissedAtStorage } from '@/lib/onboarding/onboardingStorage'
+import { dismissedForGood } from './import-hint.helpers'
 
 const importSettingsURL = 'chrome://settings/importData'
 
@@ -19,13 +20,9 @@ export const ImportDataHint = () => {
 
   const handleDismiss = async () => {
     setDismissed(true)
-    if (dontAskAgain) {
-      await importHintDismissedAtStorage.setValue(
-        Date.now() + 100 * 365 * 24 * 60 * 60 * 1000,
-      )
-    } else {
-      await importHintDismissedAtStorage.setValue(Date.now())
-    }
+    await importHintDismissedAtStorage.setValue(
+      dontAskAgain ? dismissedForGood() : Date.now(),
+    )
   }
 
   const handleImport = () => {

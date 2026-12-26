@@ -1,4 +1,5 @@
-import type { LinkStatus } from '@/lib/sumo/link'
+import type { LinkDevice, LinkLinked, LinkStatus } from '@/lib/sumo/link'
+import type { LinkAssistant } from '@/modules/llm-providers/link-provider'
 
 /** The card's anchor: #/settings/advanced?highlight=sumo-link */
 export const SUMO_LINK_ANCHOR = 'sumo-link'
@@ -67,6 +68,73 @@ export function describeLinkStatus(
   return status.reachable
     ? { text: 'Reachable', tone: 'ok' }
     : { text: 'Publishing the link address…', tone: 'wait' }
+}
+
+/** What the person must do before the other computer's assistant answers here. */
+const ASSISTANT_NOTES: Partial<Record<LinkAssistant['state'], string>> = {
+  none: 'the other computer has no assistant set up. Add a provider there',
+  closed: 'Sumo is closed on the other computer. Open it there',
+  old: "the other computer's Sumo is too old to share its assistant. Update it there",
+}
+
+type Line = { text: string; tone: 'ok' | 'wait' | 'muted' }
+
+/** The status line of a linked computer. */
+export function describeLinked(
+  linked: Pick<LinkLinked, 'reachable'>,
+  assistant: LinkAssistant | null | undefined,
+): Line {
+  if (!linked.reachable || assistant?.state === 'unreachable')
+    return { text: 'Linked to another computer. Connecting…', tone: 'wait' }
+  const note = assistant ? ASSISTANT_NOTES[assistant.state] : undefined
+  return note
+    ? { text: `Linked, but ${note}.`, tone: 'muted' }
+    : {
+        text: 'Linked to another computer: this one can use its assistant.',
+        tone: 'ok',
+      }
+}
+
+/** The SumoLink provider's line in the provider list. */
+export function describeLinkProvider(
+  link: {
+    enabled: boolean
+    linked: Pick<LinkLinked, 'reachable'> | undefined
+    assistant: LinkAssistant | null | undefined
+  },
+  model: string,
+): string {
+  if (!link.enabled) return 'SumoLink is off. Turn it on in Advanced settings.'
+  if (!link.linked?.reachable || link.assistant?.state === 'unreachable')
+    return 'Connecting to the other computer…'
+  const note = link.assistant
+    ? ASSISTANT_NOTES[link.assistant.state]
+    : undefined
+  return note
+    ? `Connected, but ${note}.`
+    : `Connected · ${link.assistant?.model ?? model}`
+}
+
+/** What the person is told as the link comes up. */
+export function linkedToast(assistant: LinkAssistant | null): string {
+  const note = assistant ? ASSISTANT_NOTES[assistant.state] : undefined
+  if (note) return `Linked, but ${note}.`
+  return assistant?.state === 'ready'
+    ? "Linked. The assistant now uses the other computer's."
+    : "Linked. The other computer's assistant appears in your providers soon."
+}
+
+/** "Computer · asks to sync · Last seen …", under a paired device's name. */
+export function describeLinkDevice(d: LinkDevice): string {
+  const parts: string[] = []
+  if (d.kind) parts.push(d.kind === 'computer' ? 'Computer' : 'Phone')
+  if (d.sync) parts.push(d.sync === 'asked' ? 'asks to sync' : 'syncs')
+  parts.push(
+    d.last_seen && !d.last_seen.startsWith('0001')
+      ? `Last seen ${new Date(d.last_seen).toLocaleString()}`
+      : 'Not seen yet',
+  )
+  return parts.join(' · ')
 }
 
 /** Two URLs name the same server (the helper stores its own spelling). */

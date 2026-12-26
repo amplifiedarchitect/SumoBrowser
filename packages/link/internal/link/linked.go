@@ -20,11 +20,12 @@ import (
 	"sumo/link/internal/keys"
 )
 
-// A computer linked to another one (its "Enter code"): it uses that computer's model and sync, as a phone
-// does, through the phone helper's own code (internal/phone) run in-process, in its own folder with its
-// own tor. It never lends its browser, and while linked it serves no device of its own, so it is never a
-// middle hop: its onion is down and pairing is refused. Its devices' pairings stay on disk and work again
-// after Unlink. Its assistant's files stay in its own folder: nothing but sync and the model go through.
+// A computer linked to another one (its "Enter code"): it uses that computer's assistant model through the
+// phone helper's own code (internal/phone) run in-process, in its own folder with its own tor. Its sync
+// stays its own until its person asks for the other computer's and the person there approves
+// (link_sync.go). It never lends its browser, and while linked it serves no device of its own, so it is
+// never a middle hop: its onion is down and pairing is refused. Its devices' pairings stay on disk and work
+// again after Unlink.
 
 // LinkHalf is this computer's half that pairs with another computer: the phone helper (internal/phone)
 // run in-process. cmd/sumo-link makes it (Config.NewLink); this package does not import the phone's.
@@ -33,7 +34,9 @@ type LinkHalf interface {
 	Quit()
 	Status() LinkStatus
 	ReadCode(ctx context.Context, code string) (text string, status int, err error)
-	Pair(ctx context.Context, text, name string) (seed string, status int, err error)
+	Pair(ctx context.Context, text, name string) (status int, err error)
+	// Call asks the other computer as this device; out gets its JSON answer. err: no answer came.
+	Call(ctx context.Context, method, path string, body, out any) (status int, err error)
 	Unpair() error
 	ServeSync(w http.ResponseWriter, r *http.Request)
 	ServeAI(w http.ResponseWriter, r *http.Request)
@@ -46,7 +49,6 @@ type LinkStatus struct {
 	Reachable   bool
 	TorProgress int
 	Error       string
-	SyncChain   string // the other computer's chain, from its /link/info
 }
 
 func (s *Server) linkDir() string { return filepath.Join(s.cfg.DataDir, "linked") }
@@ -94,10 +96,13 @@ func (s *Server) linkHelper(start bool) (LinkHalf, error) {
 		return nil, err
 	}
 	s.link = h
+	ctx, cancel := context.WithCancel(context.Background())
+	go s.linkSyncLoop(ctx, h)
 	go func() {
 		if err := h.Run(ln); err != nil {
 			log.Printf("link: %v", err)
 		}
+		cancel()
 		s.linkMu.Lock()
 		if s.link == h {
 			s.link = nil
@@ -145,8 +150,10 @@ type LinkedView struct {
 	Reachable   bool   `json:"reachable"`
 	TorProgress int    `json:"tor_progress"`
 	Error       string `json:"error,omitempty"`
-	Sync        bool   `json:"sync"`             // this computer's sync goes to the other one's chain
-	AIURL       string `json:"ai_url,omitempty"` // the other computer's model, OpenAI-style, on this computer only
+	Sync        bool   `json:"sync"`                 // this computer's sync goes to the other one's chain
+	SyncState   string `json:"sync_state,omitempty"` // "asking" (not delivered yet), "asked", "on" or ""
+	SyncError   string `json:"sync_error,omitempty"`
+	AIURL       string `json:"ai_url,omitempty"` // the other computer's assistant model, on this computer only
 }
 
 func (s *Server) handleLinked(w http.ResponseWriter, _ *http.Request) {
@@ -158,7 +165,7 @@ func (s *Server) handleLinked(w http.ResponseWriter, _ *http.Request) {
 	st := h.Status()
 	s.mu.Lock()
 	v := LinkedView{Linked: true, Reachable: st.Reachable, TorProgress: st.TorProgress, Error: st.Error,
-		Sync: s.st.LinkSeed != ""}
+		Sync: s.st.LinkSync == linkOn, SyncState: s.st.LinkSync, SyncError: s.linkSyncErr}
 	if s.syncPort != 0 {
 		v.AIURL = fmt.Sprintf("http://127.0.0.1:%d%s", s.syncPort, h.AIPath())
 	}
@@ -217,13 +224,13 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "Computer"
 	}
-	seed, code, err := h.Pair(ctx, text, name)
-	if err != nil {
+	if code, err := h.Pair(ctx, text, name); err != nil {
 		fail(w, code, err.Error())
 		return
 	}
 	s.mu.Lock()
-	s.st.LinkSeed, s.st.LinkChain = seed, ""
+	s.endLinkSync()
+	s.st.LinkSyncEnd = false // a new pairing starts with no sync
 	s.save()
 	s.mu.Unlock()
 	s.endCodes(true)
@@ -246,7 +253,8 @@ func (s *Server) handleUnlink(w http.ResponseWriter, _ *http.Request) {
 	s.stopLink()
 	_ = os.Remove(filepath.Join(s.linkDir(), "state.bin"))
 	s.mu.Lock()
-	s.st.LinkSeed, s.st.LinkChain = "", ""
+	s.endLinkSync()
+	s.st.LinkSyncEnd = false
 	s.save()
 	s.mu.Unlock()
 	if err := s.reconfigure(); err != nil {
@@ -258,25 +266,16 @@ func (s *Server) handleUnlink(w http.ResponseWriter, _ *http.Request) {
 
 // linkHandoff is the other computer's chain and seed while linked with sync, else ok false.
 func (s *Server) linkHandoff() (chain, seed string, ok bool) {
-	h := s.linked()
-	if h == nil {
+	if s.linked() == nil {
 		return "", "", false
 	}
-	known := h.Status().SyncChain
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.st.LinkSeed == "" {
-		return "", "", false
-	}
-	if known != "" && known != s.st.LinkChain {
-		s.st.LinkChain = known
-		s.save()
-	}
-	return s.st.LinkChain, s.st.LinkSeed, s.st.LinkChain != ""
+	return s.st.LinkChain, s.st.LinkSeed, s.st.LinkSync == linkOn
 }
 
 // localHandler serves the sync listener: this computer's own sync; while linked, the other computer's
-// sync (its chain) and model instead, for requests addressed to this listener itself.
+// assistant model too, and its sync once approved, for requests addressed to this listener itself.
 func (s *Server) localHandler() http.Handler {
 	own := http.MaxBytesHandler(s.sync, phoneBodyMax)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -286,7 +285,7 @@ func (s *Server) localHandler() http.Handler {
 			return
 		}
 		s.mu.Lock()
-		port, withSync := s.syncPort, s.st.LinkSeed != ""
+		port, withSync := s.syncPort, s.st.LinkSync == linkOn
 		s.mu.Unlock()
 		if r.Host != fmt.Sprintf("127.0.0.1:%d", port) && r.Host != fmt.Sprintf("localhost:%d", port) {
 			fail(w, http.StatusForbidden, "wrong Host") // a page reached through DNS rebinding
@@ -296,7 +295,11 @@ func (s *Server) localHandler() http.Handler {
 		case strings.HasPrefix(r.URL.Path, "/link/"):
 			h.ServeAI(w, r)
 		case withSync:
-			h.ServeSync(w, r)
+			seen := &statusWriter{ResponseWriter: w}
+			h.ServeSync(seen, r)
+			if seen.code == http.StatusForbidden || seen.code == http.StatusUnauthorized {
+				s.checkLinkSyncSoon() // turned off there, or its chain changed
+			}
 		default:
 			own.ServeHTTP(w, r)
 		}

@@ -79,9 +79,13 @@ class SumoLinkManager {
   std::wstring run_key_;     // HKCU path of the login entry
   std::wstring login_name_;  // its value there
 #else
-  base::FilePath run_key_;   // the folder of the login entry (XDG autostart)
+  base::FilePath run_key_;   // the folder of the login entry (XDG autostart,
+                             // LaunchAgents)
   std::string login_name_;   // its file there
 #endif
+  // The helper's starts and stops, one after the other: only a helper that has
+  // started can be told to stop.
+  scoped_refptr<base::SequencedTaskRunner> helper_runner_;
   // The entry's writes and removals, in the order the settings changed.
   scoped_refptr<base::SequencedTaskRunner> login_runner_;
   PrefChangeRegistrar registrar_;

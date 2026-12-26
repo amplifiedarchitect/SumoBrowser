@@ -6,18 +6,27 @@
 #   sumo_filters.txt    -- EasyList + EasyPrivacy (network + cosmetic)
 #   sumo_scriptlets.txt -- Brave's curated list with the uBO `##+js(...)` rules
 #   sumo_resources.json -- the scriptlet resource library (json-prune, set, ...)
+_filter_files = [
+  "filters/sumo_filters.txt",
+  "filters/sumo_scriptlets.txt",
+  "resources/sumo_resources.json",
+]
+
 copy("filters") {
-  sources = [
-    "filters/sumo_filters.txt",
-    "filters/sumo_scriptlets.txt",
-    "resources/sumo_resources.json",
-  ]
+  sources = _filter_files
   outputs = [ "$root_out_dir/{{source_file_part}}" ]
 }
 
-source_set("sumo_shields") {
-  data_deps = [ ":filters" ]
+# macOS: inside the framework's Resources (base::DIR_ASSETS on Mac), collected
+# by //chrome:chrome_framework.
+if (is_mac) {
+  bundle_data("filters_bundle_data") {
+    sources = _filter_files
+    outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
+  }
+}
 
+source_set("sumo_shields") {
   sources = [
     "adblock_engine.cc",
     "adblock_engine.h",
@@ -45,7 +54,7 @@ source_set("sumo_shields") {
 
   deps = [
     "//base",
-    "//brave/components/brave_shields/core/common/adblock:adblock",
+    "//brave/components/brave_shields/core/common/adblock",
     "//chrome/browser:browser_process",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/profiles:profile",
@@ -68,10 +77,13 @@ source_set("sumo_shields") {
     "//third_party/zlib/google:compression_utils",
     "//url",
   ]
+  if (!is_mac) {
+    data_deps = [ ":filters" ]
+  }
 
   public_deps = [
     "//base",
-    "//brave/components/brave_shields/core/common/adblock:adblock",
+    "//brave/components/brave_shields/core/common/adblock",
     "//chrome/common/sumo_shields:mojom",
     "//components/keyed_service/core",
   ]

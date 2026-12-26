@@ -114,6 +114,14 @@ describe('buildProviderActions', () => {
     ])
   })
 
+  it('leaves SumoLink’s provider to the link: no edit, no delete', () => {
+    const link = { ...provider, type: 'sumo-link' as const }
+    expect(providerActions({ provider: link }).map((a) => a.label)).toEqual([
+      'Set as default',
+      'Test connection',
+    ])
+  })
+
   it('marks delete as destructive', () => {
     const del = providerActions().find((a) => a.label === 'Delete')
     expect(del?.destructive).toBe(true)

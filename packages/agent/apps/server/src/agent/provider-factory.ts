@@ -18,6 +18,7 @@ import {
   createMockLanguageModel,
   shouldUseMockLLM,
 } from '../lib/clients/llm/mock-language-model'
+import { createSumoLinkModel } from '../lib/clients/llm/sumo-link-model'
 import { createChatGptFetch } from '../lib/clients/oauth/chatgpt-fetch'
 import { createCopilotFetch } from '../lib/clients/oauth/copilot-fetch'
 import { createLlamaKeepAliveFetch } from '../lib/llama-keep-alive-fetch'
@@ -248,6 +249,8 @@ const PROVIDER_FACTORIES: Record<string, ProviderFactory> = {
   [LLM_PROVIDERS.LLAMA_CPP]: createLlamaCppFactory,
   [LLM_PROVIDERS.STRATA]: createStrataFactory,
   [LLM_PROVIDERS.SUMO_RUN]: createSumoRunFactory,
+  [LLM_PROVIDERS.SUMO_LINK]: (config) => (model) =>
+    createSumoLinkModel({ baseUrl: config.baseUrl, model }),
   [LLM_PROVIDERS.BEDROCK]: createBedrockFactory,
   [LLM_PROVIDERS.OPENAI_COMPATIBLE]: createOpenAICompatibleFactory,
   [LLM_PROVIDERS.MOONSHOT]: createMoonshotFactory,

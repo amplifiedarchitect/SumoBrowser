@@ -46,12 +46,14 @@ export function buildProviderActions(input: {
     },
   ]
 
+  actions.push({
+    label: isTesting ? 'Testing...' : 'Test connection',
+    onSelect: () => input.onTestProvider(provider),
+    disabled: isTesting,
+  })
+  // SumoLink's provider comes and goes with the link itself.
+  if (provider.type === 'sumo-link') return actions
   actions.push(
-    {
-      label: isTesting ? 'Testing...' : 'Test connection',
-      onSelect: () => input.onTestProvider(provider),
-      disabled: isTesting,
-    },
     { label: 'Edit', onSelect: () => input.onEditProvider(provider) },
     {
       label: 'Delete',

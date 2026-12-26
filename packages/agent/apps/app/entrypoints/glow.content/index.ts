@@ -9,7 +9,6 @@ const GLOW_OVERLAY_ID = 'sumo-glow-overlay'
 const GLOW_STYLES_ID = 'sumo-glow-styles'
 const GLOW_STOP_BTN_ID = 'sumo-glow-stop-btn'
 
-const GLOW_THICKNESS = 1.0
 const GLOW_OPACITY = 0.6
 
 let activeConversationId: string | null = null
@@ -19,33 +18,11 @@ function injectStyles(): void {
     return
   }
 
-  const t = GLOW_THICKNESS
-
   const style = document.createElement('style')
   style.id = GLOW_STYLES_ID
   style.textContent = `
     @keyframes sumo-glow-pulse {
-      0% {
-        box-shadow:
-          inset 0 0 ${58 * t}px ${26 * t}px transparent,
-          inset 0 0 ${50 * t}px ${22 * t}px rgba(251, 102, 24, 0.06),
-          inset 0 0 ${42 * t}px ${18 * t}px rgba(251, 102, 24, 0.12),
-          inset 0 0 ${34 * t}px ${14 * t}px rgba(251, 102, 24, 0.18);
-      }
-      50% {
-        box-shadow:
-          inset 0 0 ${72 * t}px ${35 * t}px transparent,
-          inset 0 0 ${64 * t}px ${32 * t}px rgba(251, 102, 24, 0.10),
-          inset 0 0 ${54 * t}px ${26 * t}px rgba(251, 102, 24, 0.18),
-          inset 0 0 ${46 * t}px ${22 * t}px rgba(251, 102, 24, 0.24);
-      }
-      100% {
-        box-shadow:
-          inset 0 0 ${58 * t}px ${26 * t}px transparent,
-          inset 0 0 ${50 * t}px ${22 * t}px rgba(251, 102, 24, 0.06),
-          inset 0 0 ${42 * t}px ${18 * t}px rgba(251, 102, 24, 0.12),
-          inset 0 0 ${34 * t}px ${14 * t}px rgba(251, 102, 24, 0.18);
-      }
+      50% { opacity: 1; }
     }
 
     @keyframes sumo-glow-fade-in {
@@ -67,10 +44,33 @@ function injectStyles(): void {
       pointer-events: none !important;
       z-index: 2147483647 !important;
       opacity: 0;
+      animation: sumo-glow-fade-in 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+    }
+
+    /* Two fixed glows that fade into each other: a shadow that changes is painted again on every frame. */
+    #${GLOW_OVERLAY_ID}::before,
+    #${GLOW_OVERLAY_ID}::after {
+      content: '' !important;
+      position: absolute !important;
+      inset: 0 !important;
+      opacity: 0;
       will-change: opacity;
-      animation:
-        sumo-glow-pulse 3s ease-in-out infinite,
-        sumo-glow-fade-in 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+      animation: sumo-glow-pulse 3s ease-in-out infinite !important;
+    }
+
+    #${GLOW_OVERLAY_ID}::before {
+      box-shadow:
+        inset 0 0 50px 22px rgba(251, 102, 24, 0.06),
+        inset 0 0 42px 18px rgba(251, 102, 24, 0.12),
+        inset 0 0 34px 14px rgba(251, 102, 24, 0.18) !important;
+      animation-delay: -1.5s !important;
+    }
+
+    #${GLOW_OVERLAY_ID}::after {
+      box-shadow:
+        inset 0 0 64px 32px rgba(251, 102, 24, 0.10),
+        inset 0 0 54px 26px rgba(251, 102, 24, 0.18),
+        inset 0 0 46px 22px rgba(251, 102, 24, 0.24) !important;
     }
 
     #${GLOW_STOP_BTN_ID} {

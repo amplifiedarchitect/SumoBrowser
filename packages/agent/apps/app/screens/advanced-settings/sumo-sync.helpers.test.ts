@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import type { SyncStatus } from '@/lib/sumo/adapter'
 import {
+  describeLinkedSyncPlan,
   describeSyncDevice,
   describeSyncPlan,
+  linkedSyncPlan,
   pairingPayload,
   syncPlan,
 } from './sumo-sync.helpers'
@@ -41,6 +43,42 @@ describe('Sumo Sync helpers', () => {
     expect(
       syncPlan(profile({ chainId: B }), { chain_id: A, seed: '' })?.kind,
     ).toBe('other')
+  })
+
+  it('leaves a chain that no longer syncs this computer, and never serves it', () => {
+    const left = { chain_id: '', seed: '', leave: A }
+    expect(syncPlan(profile({ chainId: A }), left)?.kind).toBe('leaving')
+    expect(
+      syncPlan(profile({ chainId: B }), { chain_id: B, seed: 's', leave: A })
+        ?.kind,
+    ).toBe('on')
+  })
+
+  it('syncs a linked computer only once the other one approved', () => {
+    const own = { chain_id: B, seed: 's' }
+    const other = { chain_id: A, seed: 's' }
+    const kind = (...args: Parameters<typeof linkedSyncPlan>) =>
+      linkedSyncPlan(...args)?.kind
+    expect(kind({}, undefined, own)).toBeUndefined()
+    // Its own sync, or none: not the other computer's.
+    expect(kind({}, profile(), { chain_id: '', seed: '' })).toBe('ask')
+    expect(kind({}, profile({ chainId: B, active: true }), own)).toBe('ask')
+    expect(kind({ sync_state: 'asking' }, profile(), own)).toBe('asked')
+    expect(kind({ sync_state: 'asked' }, profile(), own)).toBe('asked')
+    expect(kind({ sync_state: 'on' }, profile(), other)).toBe('join')
+    expect(kind({ sync_state: 'on' }, profile({ chainId: B }), other)).toBe(
+      'moving',
+    )
+    expect(kind({ sync_state: 'on' }, profile({ chainId: A }), other)).toBe(
+      'on',
+    )
+    expect(kind({ sync: true }, profile({ chainId: A }), other)).toBe('on')
+    expect(kind({}, profile({ chainId: A }), { ...own, leave: A })).toBe(
+      'leaving',
+    )
+    expect(describeLinkedSyncPlan({ kind: 'asked' }).text).toBe(
+      'Approve sync on your host for sync to work.',
+    )
   })
 
   it('words each state', () => {

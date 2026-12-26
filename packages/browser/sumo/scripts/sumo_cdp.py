@@ -9,6 +9,7 @@ a file (never --enable-logging=stderr), and only the test build's own processes
 are ever stopped (kill-test-chrome.sh matches $SUMO_RUN_DIR/<out dir>).
 
 Paths come from sumo-paths.sh (same folder), the one home of the build layout.
+SUMO_TEST_MAC=<ssh name>: the build on that Mac instead (sumo_cdp_mac.py).
 """
 import functools
 import http.server
@@ -109,13 +110,15 @@ def scratch_sumo_dir():
         os.environ["WSLENV"] = ":".join(names + ["SUMO_DIR"])
 
 
-scratch_sumo_dir()
-
-
 def launch(profile_fs, port, extra=(), first_run=True, log_file=None, out=None, url="about:blank"):
     """Start the test build headless + muted on a fresh CDP port. Returns Popen. url=None opens
     what the profile would at a normal start (its last-active profiles, for example).
     port=None starts it as a user does, with no debugging port typed in."""
+    return subprocess.Popen(launch_args(profile_fs, port, extra, first_run, log_file, out, url), cwd=RUN_DIR, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def launch_args(profile_fs, port, extra, first_run, log_file, out, url):
     args = [chrome_path(out), "--headless=new", "--mute-audio",
             "--autoplay-policy=user-gesture-required", "--disable-gpu",
             "--no-default-browser-check"]
@@ -126,9 +129,7 @@ def launch(profile_fs, port, extra=(), first_run=True, log_file=None, out=None, 
         args.append("--no-first-run")
     if log_file:
         args += ["--enable-logging", f"--log-file={win_path(log_file)}"]
-    args += TEST_ARGS + list(extra) + ([url] if url else [])
-    return subprocess.Popen(args, cwd=RUN_DIR, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return args + TEST_ARGS + list(extra) + ([url] if url else [])
 
 
 def wait_cdp(port, timeout=60):
@@ -305,3 +306,8 @@ def agent_server_port(key, out=None, tries=24):
                 pass
         time.sleep(5)
     raise RuntimeError("the test build's agent server never answered /health")
+
+
+if os.environ.get("SUMO_TEST_MAC"):
+    from sumo_cdp_mac import *
+scratch_sumo_dir()

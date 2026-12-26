@@ -4,6 +4,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { LlmProviderConfig } from '@/lib/llm-providers/types'
 import type { AcpAgent } from '@/modules/agents/acp-agent-types'
 
+mock.module('@wxt-dev/storage', () => ({
+  storage: {
+    defineItem: () => ({
+      getValue: async () => null,
+      setValue: async () => {},
+      watch: () => () => {},
+    }),
+  },
+}))
 mock.module('@/components/agents/AdapterIcon', () => ({
   AdapterIcon: () => createElement('span', { 'data-icon': 'adapter' }),
   adapterLabel: (type: string) => (type === 'codex' ? 'Codex' : 'Claude'),

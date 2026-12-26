@@ -101,6 +101,7 @@ export async function hydrateChatProvider(
     request: {
       ...hydrated,
       provider: hydrated.provider,
+      providerName: row?.name,
       contextWindowSize: row?.contextWindow ?? request.contextWindowSize,
       supportsImages: row ? row.supportsImages : request.supportsImages,
       target: { type: 'sumo', providerId },

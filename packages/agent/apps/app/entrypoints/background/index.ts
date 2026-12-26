@@ -22,6 +22,7 @@ import {
   LINK_AGENT_ALARM,
   syncLinkAgentTarget,
 } from '@/lib/sumo/link-agent-target'
+import { joinApprovedSync } from '@/lib/sumo/link-sync'
 import { mcpAuthorization, readMcpKey } from '@/lib/sumo/mcp-key'
 import {
   initializeSidePanelOptions,
@@ -29,6 +30,7 @@ import {
   prepareTabSidePanel,
   toggleSidePanel,
 } from '@/lib/sumo/toggleSidePanel'
+import { syncLinkProvider } from '@/modules/llm-providers/link-provider'
 import { scheduledJobRuns } from './scheduledJobRuns'
 
 const RETIRED_STORAGE_KEYS = [
@@ -79,14 +81,19 @@ export default defineBackground(() => {
 
   Capabilities.initialize().catch(() => null)
 
-  // SumoLink: the phone's assistant reaches this browser's agent server.
-  void syncLinkAgentTarget().catch(() => undefined)
+  // SumoLink: a phone's assistant, or a linked computer's, reaches this
+  // browser's agent server; on a linked computer the other one's assistant is
+  // a provider here, and approved sync starts.
+  const followLink = () => {
+    void syncLinkAgentTarget().catch(() => undefined)
+    void syncLinkProvider().catch(() => undefined)
+    void joinApprovedSync().catch(() => undefined)
+  }
+  followLink()
   // Each minute: a restarted agent server gets SumoLink's key back soon.
   void chrome.alarms.create(LINK_AGENT_ALARM, { periodInMinutes: 1 })
   chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === LINK_AGENT_ALARM) {
-      void syncLinkAgentTarget().catch(() => undefined)
-    }
+    if (alarm.name === LINK_AGENT_ALARM) followLink()
   })
 
   scheduledJobRuns()

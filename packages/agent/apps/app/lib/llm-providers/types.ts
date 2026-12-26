@@ -15,6 +15,7 @@ export type ProviderType =
   | 'moonshot'
   | 'chatgpt-pro'
   | 'github-copilot'
+  | 'sumo-link'
 
 /**
  * LLM Provider configuration

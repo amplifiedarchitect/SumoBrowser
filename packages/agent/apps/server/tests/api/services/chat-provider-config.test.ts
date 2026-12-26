@@ -79,6 +79,7 @@ describe('hydrateChatProvider', () => {
       model: 'claude-sonnet-4-6',
       apiKey: 'sk-stored',
       contextWindowSize: 200000,
+      providerName: 'My Claude',
     })
   })
 

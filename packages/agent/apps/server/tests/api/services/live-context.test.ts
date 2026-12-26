@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { describe, expect, it } from 'bun:test'
-import { liveContextWindow } from '../../../src/api/services/live-context'
+import { liveServer } from '../../../src/api/services/live-context'
 
 function store(contextWindow: number) {
   const saved: Array<Record<string, unknown>> = []
@@ -19,11 +19,11 @@ function store(contextWindow: number) {
   }
 }
 
-describe('liveContextWindow', () => {
+describe('liveServer', () => {
   it("takes SumoServe's /health context for the run and the saved provider", async () => {
     const s = store(131072)
     const origins: string[] = []
-    const ctx = await liveContextWindow(
+    const live = await liveServer(
       {
         provider: 'sumo-run',
         providerId: 'p1',
@@ -33,12 +33,12 @@ describe('liveContextWindow', () => {
       {
         health: async (o) => {
           origins.push(o)
-          return 65536
+          return { context: 65536, model: 'nemochonk-nano-95b-a7b' }
         },
         store: s,
       },
     )
-    expect(ctx).toBe(65536)
+    expect(live).toEqual({ context: 65536, model: 'nemochonk-nano-95b-a7b' })
     expect(origins).toEqual(['http://127.0.0.1:8790'])
     expect(s.saved).toEqual([{ id: 'p1', contextWindow: 65536 }])
   })
@@ -46,18 +46,18 @@ describe('liveContextWindow', () => {
   it('keeps the saved window for other providers and when SumoServe says nothing', async () => {
     const s = store(8000)
     expect(
-      await liveContextWindow({ provider: 'openai', baseUrl: 'x' }, 8000, {
-        health: async () => 4000,
+      await liveServer({ provider: 'openai', baseUrl: 'x' }, 8000, {
+        health: async () => ({ context: 4000, model: 'other' }),
         store: s,
       }),
-    ).toBe(8000)
+    ).toEqual({ context: 8000 })
     expect(
-      await liveContextWindow(
+      await liveServer(
         { provider: 'strata', providerId: 'p1', baseUrl: 'http://h:8080' },
         8000,
-        { health: async () => undefined, store: s },
+        { health: async () => ({}), store: s },
       ),
-    ).toBe(8000)
+    ).toEqual({ context: 8000, model: undefined })
     expect(s.saved).toEqual([])
   })
 })

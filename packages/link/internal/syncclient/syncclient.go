@@ -35,6 +35,8 @@ type Client struct {
 	Base string // ".../v2" (no trailing slash)
 	Key  ed25519.PrivateKey
 	GUID string // this device's cache GUID
+	// UserAgent as the browser's sync sends it, which names the system; empty: a phone's.
+	UserAgent string
 }
 
 // ChainID is the chain's client ID: the public key in hex.
@@ -54,6 +56,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte) (int,
 		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token())
+	ua := c.UserAgent
+	if ua == "" {
+		ua = "Chrome ANDROID-PHONE 160.0.0.0 (linktest)"
+	}
+	req.Header.Set("User-Agent", ua)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}

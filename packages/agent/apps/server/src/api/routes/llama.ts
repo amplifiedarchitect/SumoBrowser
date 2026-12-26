@@ -443,10 +443,21 @@ export function ollamaShowContext(body: unknown): number | undefined {
 export async function strataHealthContext(
   origin: string,
 ): Promise<number | undefined> {
-  const health = await jsonOrUndefined(`${origin}/health`)
-  return positiveInt(
-    (health as { max_context?: unknown } | undefined)?.max_context,
-  )
+  return (await strataHealth(origin)).context
+}
+
+/** What a SumoServe or Strata server holds now: its context and the model it runs. */
+export async function strataHealth(
+  origin: string,
+): Promise<{ context?: number; model?: string }> {
+  const health = (await jsonOrUndefined(`${origin}/health`)) as
+    | { max_context?: unknown; model?: unknown }
+    | undefined
+  const model = typeof health?.model === 'string' ? health.model.trim() : ''
+  return {
+    context: positiveInt(health?.max_context),
+    model: model || undefined,
+  }
 }
 
 function isStrataKind(kind: ProviderKind | undefined): boolean {

@@ -48,7 +48,13 @@ func syncHarness(t *testing.T) (*harness, *fakeSync) {
 // rawDo sends a request with any Authorization value (go-sync's own token).
 func (h *harness) rawDo(method, url, auth string) int {
 	h.t.Helper()
+	return h.rawDoAs("Chrome ANDROID-PHONE 160.0.8195.35 (sumo) channel(stable)", method, url, auth)
+}
+
+func (h *harness) rawDoAs(userAgent, method, url, auth string) int {
+	h.t.Helper()
 	req, _ := http.NewRequest(method, url, nil)
+	req.Header.Set("User-Agent", userAgent)
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
 	}

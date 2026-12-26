@@ -20,7 +20,7 @@ import (
 type Process struct {
 	Ctrl    *Controller
 	DataDir string
-	cmd     *exec.Cmd
+	kill    func()
 	exited  chan struct{}
 }
 
@@ -32,6 +32,8 @@ type Options struct {
 	// Launcher runs Exe: Android's [/system/bin/linker64] starts tor straight from the APK
 	// ("<apk>!/lib/arm64-v8a/libTor.so"; an app can't exec files in its data folder). Empty: Exe runs itself.
 	Launcher []string
+	// Run runs tor inside this process and returns when tor ends (iOS starts no programs). Nil: Exe is started.
+	Run func(args []string) error
 }
 
 // Start launches tor with its own torrc, waits for its control port and
@@ -61,32 +63,20 @@ func Start(ctx context.Context, o Options) (*Process, error) {
 	if !hasKey(o.Extra, "SocksPort") {
 		torrc = append(torrc, "SocksPort 0")
 	}
+	if o.Run != nil {
+		torrc = append(torrc, "__DisableSignalHandlers 1") // the signals are the app's
+	}
 	torrc = append(torrc, o.Extra...)
 	rc := filepath.Join(dir, "torrc")
 	if err := os.WriteFile(rc, []byte(strings.Join(torrc, "\n")+"\n"), 0o600); err != nil {
 		return nil, err
 	}
-	// Tor's GeoIP files sit next to the binary in Sumo's SumoTor folder.
-	args := []string{"-f", rc}
-	if geo := filepath.Join(filepath.Dir(o.Exe), "geoip"); fileExists(geo) {
-		args = append(args, "GeoIPFile", geo, "GeoIPv6File", geo+"6")
+	p := &Process{DataDir: dir, kill: func() {}, exited: make(chan struct{})}
+	if o.Run != nil {
+		go func() { _ = o.Run([]string{"tor", "-f", rc}); close(p.exited) }()
+	} else if err := p.startExe(o, rc); err != nil {
+		return nil, err
 	}
-	name := o.Exe
-	if n := len(o.Launcher); n > 0 {
-		name, args = o.Launcher[0], append(append(o.Launcher[1:n:n], o.Exe), args...)
-	}
-	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
-	torPath := cmd.Path
-	if len(o.Launcher) > 0 {
-		torPath = o.Exe
-	}
-	platformCmd(cmd, torPath)
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("tor: start %s: %w", o.Exe, err)
-	}
-	p := &Process{DataDir: dir, cmd: cmd, exited: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(p.exited) }()
 
 	addr, err := waitPortFile(ctx, portFile, p.exited)
 	if err != nil {
@@ -108,6 +98,32 @@ func Start(ctx context.Context, o Options) (*Process, error) {
 	}
 	p.Ctrl = ctrl
 	return p, nil
+}
+
+// startExe starts tor as a process of its own.
+func (p *Process) startExe(o Options, rc string) error {
+	// Tor's GeoIP files sit next to the binary in Sumo's SumoTor folder.
+	args := []string{"-f", rc}
+	if geo := filepath.Join(filepath.Dir(o.Exe), "geoip"); fileExists(geo) {
+		args = append(args, "GeoIPFile", geo, "GeoIPv6File", geo+"6")
+	}
+	name := o.Exe
+	if n := len(o.Launcher); n > 0 {
+		name, args = o.Launcher[0], append(append(o.Launcher[1:n:n], o.Exe), args...)
+	}
+	cmd := exec.Command(name, args...)
+	cmd.Dir = p.DataDir
+	torPath := cmd.Path
+	if len(o.Launcher) > 0 {
+		torPath = o.Exe
+	}
+	platformCmd(cmd, torPath)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("tor: start %s: %w", o.Exe, err)
+	}
+	p.kill = func() { _ = cmd.Process.Kill() }
+	go func() { _ = cmd.Wait(); close(p.exited) }()
+	return nil
 }
 
 // WaitBootstrap waits until tor reports 100% or the context ends.
@@ -143,12 +159,8 @@ func (p *Process) Stop() {
 	}
 }
 
-// Kill ends tor at once.
-func (p *Process) Kill() {
-	if p.cmd.Process != nil {
-		_ = p.cmd.Process.Kill()
-	}
-}
+// Kill ends tor at once. (Inside this process it ends by itself: its owning controller is gone.)
+func (p *Process) Kill() { p.kill() }
 
 func waitPortFile(ctx context.Context, path string, exited <-chan struct{}) (string, error) {
 	deadline := time.After(90 * time.Second)

@@ -26,6 +26,8 @@ type Device struct {
 	// new one.
 	NextClientPub string `json:"next_client_pub,omitempty"`
 	NextTokenHash string `json:"next_token_hash,omitempty"`
+	Kind          string `json:"kind,omitempty"` // "phone", "computer" or "" (from before kinds): computer.go
+	Sync          string `json:"sync,omitempty"` // a computer's sync: "", "asked" or "approved"
 }
 
 // Pairing is a one-time bootstrap key from a QR code: unused, unexpired.
@@ -34,6 +36,7 @@ type Pairing struct {
 	ClientPub string    `json:"client_pub"`
 	TokenHash string    `json:"token_hash"`
 	Expires   time.Time `json:"expires"`
+	Kind      string    `json:"kind,omitempty"` // what the person here said it is for
 }
 
 // State is what survives a restart (state.json in the data folder).
@@ -50,12 +53,17 @@ type State struct {
 	// other profiles join with it, and after "Remove and reset encryption" the
 	// devices still on the old chain move with it.
 	SyncSeed string `json:"sync_seed,omitempty"`
-	// LinkSeed and LinkChain: while this computer is linked to another one (linked.go), that one's sync
-	// seed (from its pairing's text; a secret, as SyncSeed) and chain (from its /link/info).
-	LinkSeed  string     `json:"link_seed,omitempty"`
-	LinkChain string     `json:"link_chain,omitempty"`
-	Devices   []*Device  `json:"devices"`
-	Pairings  []*Pairing `json:"pairings"`
+	// While this computer is linked to another one (linked.go): LinkSync is where its sync with that one
+	// stands ("", "asking", "asked", "on"); LinkSeed (a secret, as SyncSeed) and LinkChain are that one's,
+	// only while on; LinkSyncEnd: the other one must still hear that sync ended here; LinkLeave is the
+	// chain this computer's profiles leave.
+	LinkSync    string     `json:"link_sync,omitempty"`
+	LinkSyncEnd bool       `json:"link_sync_end,omitempty"`
+	LinkSeed    string     `json:"link_seed,omitempty"`
+	LinkChain   string     `json:"link_chain,omitempty"`
+	LinkLeave   string     `json:"link_leave,omitempty"`
+	Devices     []*Device  `json:"devices"`
+	Pairings    []*Pairing `json:"pairings"`
 }
 
 func loadState(path string) (*State, error) {

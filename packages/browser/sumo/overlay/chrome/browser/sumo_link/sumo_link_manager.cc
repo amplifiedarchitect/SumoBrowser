@@ -54,7 +54,8 @@
 #include "base/process/kill.h"
 #endif
 #if BUILDFLAG(IS_MAC)
-#include "base/task/thread_pool.h"
+#include "base/apple/foundation_util.h"
+#include "base/strings/escape.h"
 #endif
 
 namespace sumo_link {
@@ -72,9 +73,11 @@ constexpr char kTorExe[] = "tor.exe";
 #else
 using RunKey = base::FilePath;
 #if BUILDFLAG(IS_MAC)
-constexpr char kAgentLabel[] = "com.amplifiedarchitect.sumo.link";
+constexpr char kLoginName[] = "com.amplifiedarchitect.sumo.login";
+constexpr char kLoginSuffix[] = ".plist";
 #else
-constexpr char kLoginFile[] = "sumo.desktop";
+constexpr char kLoginName[] = "sumo";
+constexpr char kLoginSuffix[] = ".desktop";
 constexpr char kHelperDesktopFile[] = "sumo-link.desktop";
 #endif
 constexpr char kLinkExe[] = "sumo-link";
@@ -169,25 +172,28 @@ base::FilePath AppImageOr(const base::FilePath& exe) {
   return image.IsAbsolute() && mount.IsAbsolute() && mount.IsParent(exe) ? image
                                                                          : exe;
 }
+#endif
 
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
 // One entry per data folder, so two installs keep one each.
 std::string LoginFile() {
   const base::CommandLine& current = *base::CommandLine::ForCurrentProcess();
   if (!current.HasSwitch(switches::kUserDataDir)) {
-    return kLoginFile;
+    return base::StrCat({kLoginName, kLoginSuffix});
   }
   return base::StrCat(
-      {"sumo-",
+      {kLoginName, "-",
        base::NumberToString(base::PersistentHash(
            current.GetSwitchValuePath(switches::kUserDataDir)
                .AsUTF8Unsafe())),
-       ".desktop"});
+       kLoginSuffix});
 }
 #endif
 
 // The login entry starts Sumo itself with no window: it goes to the system
-// tray (sumo_link_tray::StartInTray). With the data folder this Sumo was given:
-// without it a second install would open the first one's profile.
+// tray (sumo_link_tray::StartInTray), or on a Mac keeps running as any app
+// does. With the data folder this Sumo was given: without it a second install
+// would open the first one's profile.
 base::CommandLine LoginCommand() {
   base::FilePath exe;
   base::PathService::Get(base::FILE_EXE, &exe);
@@ -196,7 +202,9 @@ base::CommandLine LoginCommand() {
 #endif
   base::CommandLine cmd(exe);
   cmd.AppendSwitch(switches::kNoStartupWindow);
+#if !BUILDFLAG(IS_MAC)
   cmd.AppendSwitch(kStartInTraySwitch);
+#endif
   const base::CommandLine& current = *base::CommandLine::ForCurrentProcess();
   if (current.HasSwitch(switches::kUserDataDir)) {
     cmd.AppendSwitchPath(switches::kUserDataDir,
@@ -302,12 +310,39 @@ base::FilePath DefaultAutostartDir() {
 #endif  // BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(IS_MAC)
-// Blocking. A Mac has no tray to start into: only the helper's own entry, from
-// a Sumo that wrote one, is removed.
+// Blocking. Writes the login entry (a LaunchAgent, which macOS reads at the
+// next sign-in), or removes it when `command` is null.
 void SetLoginEntry(const base::FilePath& dir,
-                   const std::string&,
-                   std::optional<base::CommandLine>) {
-  base::DeleteFile(dir.AppendASCII(std::string(kAgentLabel) + ".plist"));
+                   const std::string& file,
+                   std::optional<base::CommandLine> command) {
+  if (!command) {
+    base::DeleteFile(dir.AppendASCII(file));
+    return;
+  }
+  std::string arguments;
+  for (const std::string& arg : command->argv()) {
+    base::StrAppend(&arguments,
+                    {"<string>", base::EscapeForHTML(arg), "</string>"});
+  }
+  // AbandonProcessGroup: an update restarts Sumo from a helper that outlives it.
+  const std::string entry = base::StrCat(
+      {R"(<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>)",
+       base::FilePath(file).RemoveFinalExtension().value(), R"(</string>
+<key>AssociatedBundleIdentifiers</key><string>)",
+       base::apple::BaseBundleID(), R"(</string>
+<key>ProgramArguments</key><array>)",
+       arguments, R"(</array>
+<key>RunAtLoad</key><true/>
+<key>AbandonProcessGroup</key><true/>
+</dict></plist>
+)"});
+  if (!base::CreateDirectory(dir) ||
+      !base::WriteFile(dir.AppendASCII(file), entry)) {
+    LOG(WARNING) << "sumo-link: could not write the login entry";
+  }
 }
 
 base::FilePath DefaultAutostartDir() {
@@ -409,7 +444,9 @@ SumoLinkManager* SumoLinkManager::GetInstance() {
 }
 
 SumoLinkManager::SumoLinkManager()
-    : login_runner_(base::ThreadPool::CreateSequencedTaskRunner(
+    : helper_runner_(base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::TaskPriority::USER_VISIBLE})),
+      login_runner_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::TaskPriority::BEST_EFFORT})) {}
 SumoLinkManager::~SumoLinkManager() = default;
 
@@ -432,9 +469,7 @@ void SumoLinkManager::Start() {
   // ~/Library/LaunchAgents (Mac).
   run_key_ = test_key.starts_with("/") ? base::FilePath(test_key)
                                        : DefaultAutostartDir();
-#if BUILDFLAG(IS_LINUX)
   login_name_ = LoginFile();
-#endif
 #endif
   PrefService* local_state = g_browser_process->local_state();
   registrar_.Init(local_state);
@@ -452,9 +487,6 @@ void SumoLinkManager::Start() {
   // Off at start: clear what a helper that is gone left behind.
   if (!local_state->GetBoolean(kEnabledPref)) {
     Publish(nullptr);
-    base::ThreadPool::PostTask(
-        FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
-        base::BindOnce(base::IgnoreResult(&StopInfo)));
     return;
   }
   Apply();
@@ -464,15 +496,13 @@ void SumoLinkManager::Apply() {
   const uint64_t generation = ++generation_;
   const bool on = g_browser_process->local_state()->GetBoolean(kEnabledPref);
   if (on) {
-    base::ThreadPool::PostTaskAndReplyWithResult(
-        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(&LaunchAndWait),
+    helper_runner_->PostTaskAndReplyWithResult(
+        FROM_HERE, base::BindOnce(&LaunchAndWait),
         base::BindOnce(&SumoLinkManager::OnStarted,
                        weak_factory_.GetWeakPtr(), generation));
   } else {
-    base::ThreadPool::PostTaskAndReplyWithResult(
-        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(&StopInfo),
+    helper_runner_->PostTaskAndReplyWithResult(
+        FROM_HERE, base::BindOnce(&StopInfo),
         base::BindOnce(&SumoLinkManager::OnStopInfo,
                        weak_factory_.GetWeakPtr(), generation));
   }
@@ -480,9 +510,11 @@ void SumoLinkManager::Apply() {
 
 void SumoLinkManager::ApplyLoginEntry() {
   const PrefService* local_state = g_browser_process->local_state();
-  // Without the tray a start with no window would have nowhere to go.
+  // Without the tray a start with no window would have nowhere to go; a Mac app
+  // needs none.
   const bool on = local_state->GetBoolean(kEnabledPref) &&
-                  local_state->GetBoolean(kTrayOnClosePref) &&
+                  (BUILDFLAG(IS_MAC) ||
+                   local_state->GetBoolean(kTrayOnClosePref)) &&
                   local_state->GetBoolean(kStartAtLoginPref);
 #if BUILDFLAG(IS_WIN)
   if (sumo_store::IsPackaged()) {

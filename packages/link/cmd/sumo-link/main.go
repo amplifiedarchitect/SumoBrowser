@@ -76,12 +76,14 @@ func run(data, torExe string, owner int, rotate, pairTTL time.Duration) error {
 	}
 	defer store.Close()
 	srv.AttachSync(store)
+	defer srv.Shutdown()
+	// Linked to another computer before: its half starts again, before the control API answers, so that
+	// API never says "not linked" of a computer that is.
+	srv.StartLink()
 	if err := srv.Listen(); err != nil {
 		return err
 	}
 	log.Printf("sumo-link %s listening (control.json written)", version)
-	defer srv.Shutdown()
-	srv.StartLink() // linked to another computer before: its half starts again
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)

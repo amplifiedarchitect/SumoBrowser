@@ -11,6 +11,7 @@ import {
   type BrowserOutputFileAccess,
   createBrowserOutputFileAccess,
 } from '@sumo/browser-mcp/output-file'
+import { LLM_PROVIDERS } from '@sumo/shared/schemas/llm'
 import {
   createAgentUIStream,
   createUIMessageStream,
@@ -85,7 +86,7 @@ import {
   ConversationRuns,
   type ConversationTabGroupPresentation,
 } from './conversation-runs'
-import { liveContextWindow } from './live-context'
+import { liveServer } from './live-context'
 import {
   closedReply,
   historyForRetry,
@@ -122,6 +123,18 @@ export interface ChatServiceDeps {
 
 type ChatConversationStore = Pick<ConversationStore, 'get' | 'save'> &
   Partial<Pick<ConversationStore, 'setSynopsis' | 'list'>>
+
+/** Sumo: which model answers, and where: another value means another agent. */
+function modelKey(config: ResolvedAgentConfig): string {
+  return JSON.stringify([
+    config.provider,
+    config.providerId,
+    config.providerName,
+    config.baseUrl,
+    config.model,
+    config.liveModel,
+  ])
+}
 
 /**
  * A turn left with no reply (the user pressed Stop, or it failed before any
@@ -304,11 +317,17 @@ export class ChatService {
 
     let session = sessionStore.get(request.conversationId)
 
+    // SumoServe and Strata: what the server holds now (live-context.ts).
+    const live = await liveServer(llmConfig, request.contextWindowSize)
     const agentConfig: ResolvedAgentConfig = {
       conversationId: request.conversationId,
       provider: llmConfig.provider,
       providerId: llmConfig.providerId,
-      model: llmConfig.model,
+      providerName: request.providerName ?? llmConfig.provider,
+      model:
+        (llmConfig.provider === LLM_PROVIDERS.SUMO_LINK && live.model) ||
+        llmConfig.model,
+      liveModel: live.model,
       apiKey: llmConfig.apiKey,
       baseUrl: llmConfig.baseUrl,
       headers: llmConfig.headers,
@@ -320,11 +339,7 @@ export class ChatService {
       sessionToken: llmConfig.sessionToken,
       reasoningEffort: request.reasoningEffort,
       reasoningSummary: request.reasoningSummary,
-      // SumoServe and Strata: the context the server holds now (live-context.ts).
-      contextWindowSize: await liveContextWindow(
-        llmConfig,
-        request.contextWindowSize,
-      ),
+      contextWindowSize: live.context,
       userSystemPrompt: request.userSystemPrompt,
       workingDir: request.userWorkingDir,
       supportsImages: request.supportsImages,
@@ -351,6 +366,7 @@ export class ChatService {
     const requestChatMode = agentConfig.chatMode ?? false
     const prior = session && {
       mcpServerKey: session.mcpServerKey,
+      modelKey: session.modelKey,
       workingDir: session.workingDir,
       chatMode: session.chatMode,
     }
@@ -359,18 +375,24 @@ export class ChatService {
     const workspaceChanged =
       !!prior && prior.workingDir !== request.userWorkingDir
     const modeChanged = !!prior && prior.chatMode !== requestChatMode
+    // Sumo: the chat goes on with the new model, and its prompt names it.
+    const modelChanged = !!prior && prior.modelKey !== modelKey(agentConfig)
 
     // One rebuild reflects every change, because rebuildSession reads the
     // current agentConfig, mcpServerKey, and request. Switching to chat mode
     // drops the agent's record of tool calls it already made
     // (sanitizeMessagesForToolset removes parts the narrower toolset lacks) and
     // switching back does not restore them.
-    if (session && (mcpChanged || workspaceChanged || modeChanged)) {
+    if (
+      session &&
+      (mcpChanged || workspaceChanged || modeChanged || modelChanged)
+    ) {
       logger.info('Rebuilding session for mid-conversation input changes', {
         conversationId: request.conversationId,
         mcpChanged,
         workspaceChanged,
         modeChanged,
+        modelChanged,
       })
       session = await this.rebuildSession(
         session,
@@ -465,6 +487,7 @@ export class ChatService {
         scheduledPageId,
         browserContext,
         mcpServerKey,
+        modelKey: modelKey(agentConfig),
         workingDir: request.userWorkingDir,
         chatMode: requestChatMode,
         outputFileAccess,
@@ -1051,6 +1074,7 @@ export class ChatService {
       scheduledPageId: session.scheduledPageId,
       browserContext,
       mcpServerKey,
+      modelKey: modelKey(agentConfig),
       workingDir: request.userWorkingDir,
       chatMode: agentConfig.chatMode ?? false,
       outputFileAccess,

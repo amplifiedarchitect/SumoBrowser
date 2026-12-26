@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import type { LinkStatus } from '@/lib/sumo/link'
 import {
+  describeLinkDevice,
+  describeLinked,
+  describeLinkProvider,
   describeLinkStatus,
   isLinkHighlight,
   isLinkProvider,
@@ -65,6 +68,44 @@ describe('SumoLink helpers', () => {
       sameTarget('http://127.0.0.1:8080/v1', 'http://127.0.0.1:11434/v1'),
     ).toBe(false)
     expect(sameTarget('', 'http://127.0.0.1:8080/v1')).toBe(false)
+  })
+
+  it('says connected while linked and reachable, and what is missing', () => {
+    const up = { enabled: true, linked: { reachable: true } }
+    expect(
+      describeLinkProvider(
+        { ...up, assistant: { state: 'ready', model: 'gpt-5' } },
+        'old',
+      ),
+    ).toBe('Connected · gpt-5')
+    expect(describeLinkProvider({ ...up, assistant: undefined }, 'big')).toBe(
+      'Connected · big',
+    )
+    expect(
+      describeLinkProvider({ ...up, assistant: { state: 'none' } }, 'm'),
+    ).toContain('no assistant set up')
+    expect(
+      describeLinkProvider(
+        { ...up, linked: { reachable: false }, assistant: undefined },
+        'm',
+      ),
+    ).toBe('Connecting to the other computer…')
+    expect(
+      describeLinkProvider({ ...up, enabled: false, assistant: null }, 'm'),
+    ).toContain('SumoLink is off')
+    expect(describeLinked({ reachable: true }, null).tone).toBe('ok')
+    expect(describeLinked({ reachable: false }, null).tone).toBe('wait')
+    expect(describeLinked({ reachable: true }, { state: 'closed' }).text).toBe(
+      'Linked, but Sumo is closed on the other computer. Open it there.',
+    )
+  })
+
+  it('names a device’s kind and its sync', () => {
+    const d = { id: '1', name: 'B', created: '', last_seen: '0001-01-01' }
+    expect(describeLinkDevice({ ...d, kind: 'computer', sync: 'asked' })).toBe(
+      'Computer · asks to sync · Not seen yet',
+    )
+    expect(describeLinkDevice(d)).toBe('Not seen yet')
   })
 
   it('counts the QR down', () => {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSumoAdapter } from '@/lib/sumo/adapter'
 import { linkControl } from '@/lib/sumo/link'
-import type { LinkSyncHandoff } from './sumo-sync.helpers'
+import { askLinkedSync, type LinkSyncHandoff } from '@/lib/sumo/link-sync'
 
 const PROFILE_KEY = ['sumo-sync-profile'] as const
 const HANDOFF_KEY = ['sumo-sync-handoff'] as const
@@ -37,17 +37,37 @@ function useSyncMutation<A = void>(fn: (arg: A) => Promise<unknown>) {
   })
 }
 
+/** Gives SumoLink this profile's chain (a new one's while it has none), and its seed. */
+async function giveChain(): Promise<string> {
+  const { chainId, seed } = await getSumoAdapter().createSyncCode()
+  await linkControl('sync-chain', {
+    method: 'POST',
+    body: { chain_id: chainId, seed },
+  })
+  return seed
+}
+
+async function startSync(): Promise<boolean> {
+  const seed = await giveChain()
+  return getSumoAdapter().joinSyncChain(seed)
+}
+
+/** Sync runs on this computer, with its key, so a device can join it. */
+export async function serveComputerSync(): Promise<void> {
+  const handoff = await linkControl<LinkSyncHandoff>('sync-handoff')
+  if (handoff.chain_id && handoff.seed) return
+  const { chainId } = await getSumoAdapter().getSyncStatus()
+  await (chainId ? giveChain() : startSync())
+}
+
 /** A new chain: this profile's seed goes to SumoLink, then sync starts. */
 export function useStartSync() {
-  return useSyncMutation(async () => {
-    const adapter = getSumoAdapter()
-    const { chainId, seed } = await adapter.createSyncCode()
-    await linkControl('sync-chain', {
-      method: 'POST',
-      body: { chain_id: chainId, seed },
-    })
-    return adapter.joinSyncChain(seed)
-  })
+  return useSyncMutation(startSync)
+}
+
+/** On a linked computer: asks the other one for its sync, or ends that. */
+export function useAskLinkedSync() {
+  return useSyncMutation(askLinkedSync)
 }
 
 /** This profile joins the chain this computer already syncs. */
@@ -61,13 +81,7 @@ export function useJoinComputerSync() {
 
 /** Tells SumoLink the chain this profile is on (it had none). */
 export function useServeProfileChain() {
-  return useSyncMutation(async () => {
-    const { chainId, seed } = await getSumoAdapter().createSyncCode()
-    return linkControl('sync-chain', {
-      method: 'POST',
-      body: { chain_id: chainId, seed },
-    })
-  })
+  return useSyncMutation(giveChain)
 }
 
 export function useLeaveSync() {
