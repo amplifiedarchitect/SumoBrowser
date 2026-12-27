@@ -22,9 +22,9 @@ export class Browser {
     return this.core
   }
 
-  /** Denies sites' permission prompts until the returned release (BrowserSession.holdPermissionPrompts). */
-  holdPermissionPrompts(): Promise<() => Promise<void>> {
-    return this.core.holdPermissionPrompts()
+  /** A run starts, until the returned call ends it (BrowserSession.startRun). */
+  startRun(workTab?: string): Promise<() => Promise<void>> {
+    return this.core.startRun(workTab)
   }
 
   async listPages(): Promise<PageInfo[]> {
@@ -33,12 +33,17 @@ export class Browser {
 
   async newPage(
     url: string,
-    opts?: { background?: boolean; windowId?: number },
+    opts?: {
+      background?: boolean
+      windowId?: number
+      onCreated?: (tabId: number) => void
+    },
   ): Promise<number> {
     const windowId = await this.resolveVisibleWindowId(opts?.windowId)
     return this.core.pages.newPage(url, {
       background: opts?.background,
       windowId,
+      onCreated: opts?.onCreated,
     })
   }
 

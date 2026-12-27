@@ -48,7 +48,9 @@ func Start(ctx context.Context, o Options) (*Process, error) {
 	}
 	portFile := filepath.Join(dir, "control-port")
 	cookie := filepath.Join(dir, "control_auth_cookie")
+	// The last run's port and cookie open nothing: a tor that was ended leaves them.
 	_ = os.Remove(portFile)
+	_ = os.Remove(cookie)
 	torrc := []string{
 		"DataDirectory " + quote(dir),
 		"ControlPort auto",
@@ -78,7 +80,7 @@ func Start(ctx context.Context, o Options) (*Process, error) {
 		return nil, err
 	}
 
-	addr, err := waitPortFile(ctx, portFile, p.exited)
+	addr, err := waitFiles(ctx, portFile, cookie, p.exited)
 	if err != nil {
 		p.Kill()
 		return nil, fmt.Errorf("%w (log: %s)", err, filepath.Join(dir, "tor.log"))
@@ -162,10 +164,15 @@ func (p *Process) Stop() {
 // Kill ends tor at once. (Inside this process it ends by itself: its owning controller is gone.)
 func (p *Process) Kill() { p.kill() }
 
-func waitPortFile(ctx context.Context, path string, exited <-chan struct{}) (string, error) {
+// cookieSize is the length of tor's cookie.
+const cookieSize = 32
+
+// waitFiles waits for the control port's address and for the cookie, which tor may write after it.
+func waitFiles(ctx context.Context, portFile, cookie string, exited <-chan struct{}) (string, error) {
 	deadline := time.After(90 * time.Second)
 	for {
-		if b, err := os.ReadFile(path); err == nil {
+		b, err := os.ReadFile(portFile)
+		if c, cookieErr := os.Stat(cookie); err == nil && cookieErr == nil && c.Size() == cookieSize {
 			for _, l := range strings.Split(string(b), "\n") {
 				if v, ok := strings.CutPrefix(strings.TrimSpace(l), "PORT="); ok {
 					return v, nil

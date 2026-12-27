@@ -427,6 +427,24 @@ func TestUnpair(t *testing.T) {
 	}
 }
 
+func TestUnpairDoesNotWaitForChecksOfAPCThatIsGone(t *testing.T) {
+	h, _, _ := pairedHelper(t, "")
+	for range 3 {
+		go func() { _ = h.runCheck(context.Background()) }()
+	}
+	time.Sleep(50 * time.Millisecond) // one check runs, the others wait for their turn
+	done := make(chan error, 1)
+	go func() { done <- h.Unpair() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for a check")
+	}
+}
+
 func TestQuit(t *testing.T) {
 	h, base := newHelper(t, t.TempDir(), "127.0.0.1:1")
 	if code, _ := do(t, "POST", base+"/link/"+h.secret+"/quit", "", nil); code != 200 {

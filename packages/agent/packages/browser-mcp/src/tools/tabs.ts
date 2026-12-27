@@ -62,19 +62,6 @@ export const tabs = defineTool({
             `opened page ${page}, but it did not load: ${failed}. The site is down or the address is wrong: close page ${page} and try another site.`,
           )
         }
-        // A phone run works in one page (phone-cdp.ts): the new address loaded in the run's page.
-        const info = ctx.session.pages.getInfo(page)
-        const same = info
-          ? (await ctx.session.pages.list()).find(
-              (p) => p.pageId !== page && p.targetId === info.targetId,
-            )
-          : undefined
-        if (same) {
-          return textResult(
-            `opened page ${page}. A phone shows one page: it loaded in page ${same.pageId}, which is the same page now (do not close page ${same.pageId}; go back with navigate when needed).`,
-            { page },
-          )
-        }
         return textResult(`opened page ${page}`, { page })
       }
       case 'close': {

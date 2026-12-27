@@ -50,6 +50,36 @@ function answerWithin<T>(answer: Promise<T>, ms: number): Promise<T> {
   ]).finally(() => clearTimeout(timer))
 }
 
+/** The address of a tab that the phone made for a run, starts with this. */
+const MADE_FOR_RUN = 'about:blank#'
+
+/** A run on the phone. */
+interface PhoneRun {
+  /**
+   * Its own pages, the one it works in last: the page in front when it started, then those it
+   * opened or acted in. The user may look at any other page meanwhile, so what is on screen
+   * says nothing about the run once it has started.
+   */
+  pages: string[]
+  /**
+   * The page it opened: every page a phone opens goes dark, then white, for 0.5-1 s before it
+   * paints, so after the run's first page a new page loads in that one instead of opening
+   * another.
+   */
+  opened: string | null
+  /** Settled once its first page is known. */
+  start: Promise<void>
+}
+
+/** The calls that act on a page: the run works in that page from then on. */
+function isWork(method: string): boolean {
+  return (
+    method.startsWith('Input.') ||
+    method === 'Page.navigate' ||
+    method === 'Page.reload'
+  )
+}
+
 /** The index of the first answer that is true, as soon as it is; -1 once all are false. */
 function firstTrue(answers: Promise<boolean>[]): Promise<number> {
   return new Promise((resolve) => {
@@ -70,7 +100,7 @@ function firstTrue(answers: Promise<boolean>[]): Promise<number> {
  * The phone's browser, driven by the PC's agent over SumoLink. Android's Chromium speaks
  * standard CDP but not Sumo's own `Browser.*` tab and window calls, so those few
  * are answered here from the Target domain: one window, the page targets are the
- * tabs, the visible page is the active tab, no tab groups. Everything else goes to
+ * tabs, the run's own page is the active tab, no tab groups. Everything else goes to
  * the phone unchanged. A lost phone never stops the server (no exit on reconnect
  * failure): the chat reports it and the desktop keeps working.
  */
@@ -82,14 +112,9 @@ export class PhoneCdpBackend extends CdpBackend {
   private readonly askSessions = new Map<string, string>()
   private askIdle: ReturnType<typeof setTimeout> | undefined
 
-  /**
-   * The page this run opened, and the connection it was opened on: every
-   * page a phone opens goes dark, then white, for 0.5-1 s before it paints, so after the run's
-   * first page a new page loads in that one instead of opening another. Cleared when the run
-   * ends: its hold on sites' permission prompts is released (core/session.ts), the one call a
-   * run sends at its end.
-   */
-  private runPage: { targetId: string; epoch: number } | null = null
+  private run: PhoneRun | null = null
+  /** The page each session is on, to know where the run acts. */
+  private readonly sessionPages = new Map<string, string>()
   /** Opens in flight: a page opened beside another (a script's parallel opens) is a new one. */
   private opening = 0
 
@@ -119,6 +144,7 @@ export class PhoneCdpBackend extends CdpBackend {
   ): Promise<StepAnswer[] | undefined> {
     const epoch = this.connectionEpoch()
     if (this.batchRuns?.epoch === epoch && !this.batchRuns.yes) return undefined
+    for (const step of steps) this.noteWork(step.method, sessionId)
     try {
       const answer = (await super.rawSend(
         BATCH_METHOD,
@@ -147,11 +173,63 @@ export class PhoneCdpBackend extends CdpBackend {
     sessionId?: string,
   ): Promise<unknown> {
     if (!sessionId && method.startsWith('Browser.')) {
-      if (method === 'Browser.resetPermissions') this.runPage = null
       const answer = this.emulate(method.slice('Browser.'.length), params ?? {})
       if (answer) return answer
     }
-    return super.rawSend(method, params, sessionId)
+    this.noteWork(method, sessionId)
+    const answer = await super.rawSend(method, params, sessionId)
+    if (method === 'Target.attachToTarget' && params?.targetId) {
+      const attached = (answer as { sessionId?: string } | undefined)?.sessionId
+      if (attached) this.sessionPages.set(attached, String(params.targetId))
+    } else if (method === 'Target.detachFromTarget') {
+      this.sessionPages.delete(String(params?.sessionId))
+    }
+    return answer
+  }
+
+  /**
+   * A run starts, in the page it was asked for in.
+   * @param workTab that page's address, or that of the tab made for the run. An older app does
+   * not tell it: then the page in front is asked for now, before any page is told to work while
+   * hidden (such a page says it is visible).
+   */
+  runStarted(workTab?: string): void {
+    this.active = null
+    const run: PhoneRun = { pages: [], opened: null, start: Promise.resolve() }
+    run.start = this.startPage(workTab)
+      .then((page) => {
+        if (page) run.pages.unshift(page)
+        if (page && workTab?.startsWith(MADE_FOR_RUN)) run.opened ??= page
+      })
+      .catch(() => undefined)
+    this.run = run
+  }
+
+  runEnded(): void {
+    this.active = null
+    this.run = null
+  }
+
+  private async startPage(workTab?: string): Promise<string | null> {
+    const pages = await this.pageTargets()
+    const named = pages.filter((page) => page.url === workTab)
+    if (named.length === 1) return named[0].targetId
+    if (named.length > 1) {
+      return (await this.onScreen(named)) ?? named[0].targetId
+    }
+    // Never a page of the user's for a run that has a tab of its own.
+    return workTab?.startsWith(MADE_FOR_RUN) ? null : this.onScreen(pages)
+  }
+
+  private noteWork(method: string, sessionId?: string): void {
+    const page = sessionId && this.sessionPages.get(sessionId)
+    if (page && isWork(method)) this.workIn(page)
+  }
+
+  private workIn(page: string): void {
+    const { run } = this
+    if (!run || run.pages.at(-1) === page) return
+    run.pages = [...run.pages.filter((own) => own !== page), page]
   }
 
   override async rawSendJson(
@@ -190,7 +268,10 @@ export class PhoneCdpBackend extends CdpBackend {
       case 'closeTab':
         return this.targetOf(params)
           .then((targetId) => super.rawSend('Target.closeTarget', { targetId }))
-          .then(() => this.forgetActive())
+          .then(() => {
+            this.active = null
+            return {}
+          })
       case 'activateTab':
         return this.activateTab(params)
       case 'moveTab':
@@ -223,13 +304,19 @@ export class PhoneCdpBackend extends CdpBackend {
     const { targetInfos } = (await super.rawSend('Target.getTargets', {})) as {
       targetInfos: TargetInfo[]
     }
-    return targetInfos.filter((target) => target.type === 'page')
+    const pages = targetInfos.filter((target) => target.type === 'page')
+    const open = new Set(pages.map((page) => page.targetId))
+    for (const [sessionId, page] of this.sessionPages) {
+      if (!open.has(page)) this.sessionPages.delete(sessionId)
+    }
+    return pages
   }
 
   private async tabs(): Promise<TabInfo[]> {
     // Asked beside the tab list, not after it: the pages known from the last list answer in
-    // the same round trip. Not asked while the last answer is still good.
-    const asked = this.activeIsFresh() ? undefined : this.askKnownPages()
+    // the same round trip. Not asked while the last answer is still good, nor in a run.
+    const asked =
+      this.run || this.activeIsFresh() ? undefined : this.askKnownPages()
     const pages = await this.pageTargets()
     this.dropAskSessionsExcept(pages)
     const activeId = await this.activeTarget(pages, asked)
@@ -264,38 +351,33 @@ export class PhoneCdpBackend extends CdpBackend {
     const url = typeof params.url === 'string' ? params.url : 'about:blank'
     const alone = this.opening++ === 0
     try {
-      const reuse = alone ? await this.runPageInFront() : null
+      const reuse = alone ? await this.openedPage() : null
       if (reuse) {
         await this.navigate(reuse, url)
-        this.active = { targetId: reuse, at: Date.now() }
+        this.workIn(reuse)
         // The list may still carry the address it had before: this one is loading in it.
         return { tab: { ...(await this.tab({ targetId: reuse })), url } }
       }
       const { targetId } = (await super.rawSend('Target.createTarget', {
         url,
       })) as { targetId: string }
-      // A phone shows the tab it opens: it is the active one now.
-      this.active = { targetId, at: Date.now() }
-      this.runPage = { targetId, epoch: this.connectionEpoch() }
+      // The phone shows it to a user who is watching the run, and no other.
+      if (this.run) this.run.opened = targetId
+      else this.active = { targetId, at: Date.now() }
+      this.workIn(targetId)
       return { tab: await this.tab({ targetId }) }
     } finally {
       this.opening--
     }
   }
 
-  /** The run's own page, when it is still open and on screen; null otherwise. */
-  private async runPageInFront(): Promise<string | null> {
-    const own = this.runPage
-    if (!own || own.epoch !== this.connectionEpoch()) return null
+  /** The page this run opened, while it is open: in front or not. */
+  private async openedPage(): Promise<string | null> {
+    await this.run?.start
+    const opened = this.run?.opened
+    if (!opened) return null
     const pages = await this.pageTargets()
-    if (!pages.some((page) => page.targetId === own.targetId)) {
-      this.runPage = null
-      return null
-    }
-    // The person moved to another page: theirs is left alone, and a new one opens.
-    return (await this.activeTarget(pages)) === own.targetId
-      ? own.targetId
-      : null
+    return pages.some((page) => page.targetId === opened) ? opened : null
   }
 
   /**
@@ -315,17 +397,30 @@ export class PhoneCdpBackend extends CdpBackend {
     await super.rawSend('Page.navigate', { url }, sessionId)
   }
 
-  /** Brings a tab forward; the one already on screen is left as it is (no flash). */
+  /**
+   * The run changes to a tab. It comes forward only for a user who is watching the run; the one
+   * already on screen is left as it is (no flash).
+   */
   private async activateTab(
     params: Record<string, unknown>,
   ): Promise<Record<string, never>> {
     const targetId = await this.targetOf(params)
-    if ((await this.activeTarget(await this.pageTargets())) === targetId) {
-      return {}
-    }
+    const pages = await this.pageTargets()
+    if ((await this.activeTarget(pages)) === targetId) return {}
+    const watched = await this.isWatched(pages)
+    this.workIn(targetId)
+    if (!watched) return {}
     await super.rawSend('Target.activateTarget', { targetId })
-    this.active = { targetId, at: Date.now() }
     return {}
+  }
+
+  /** Whether the user looks at the run's page: no page outside the run is on screen. */
+  private async isWatched(pages: TargetInfo[]): Promise<boolean> {
+    if (!this.run) return true
+    const own = this.run.pages.at(-1)
+    const others = pages.filter((page) => page.targetId !== own)
+    this.active = null
+    return (await this.onScreen(others, undefined, true)) === null
   }
 
   private async window(): Promise<WindowInfo> {
@@ -342,16 +437,32 @@ export class PhoneCdpBackend extends CdpBackend {
   }
 
   /**
-   * The tab on screen: the one page whose document is visible. One page is
-   * the active one without asking. The answer is reused briefly, as a step
-   * lists tabs several times and each question costs a round trip over Tor.
+   * The active tab: in a run, the page it works in, on screen or not; the one before it when
+   * that was closed, and none once they all are. Else the page on screen.
    */
   private async activeTarget(
     pages: TargetInfo[],
     asked?: Map<string, Promise<boolean | undefined>>,
   ): Promise<string | null> {
+    const { run } = this
+    if (!run) return this.onScreen(pages, asked)
+    await run.start
+    const open = new Set(pages.map((page) => page.targetId))
+    return run.pages.findLast((page) => open.has(page)) ?? null
+  }
+
+  /**
+   * The tab on screen: the one page whose document is visible. One page is
+   * the active one without asking, unless `sure`. The answer is reused briefly, as a step
+   * lists tabs several times and each question costs a round trip over Tor.
+   */
+  private async onScreen(
+    pages: TargetInfo[],
+    asked?: Map<string, Promise<boolean | undefined>>,
+    sure = false,
+  ): Promise<string | null> {
     if (pages.length === 0) return null
-    if (pages.length === 1) return pages[0].targetId
+    if (pages.length === 1 && !sure) return pages[0].targetId
     const cached = this.active
     if (
       cached &&
@@ -373,7 +484,8 @@ export class PhoneCdpBackend extends CdpBackend {
         ).catch(() => false)
       }),
     )
-    const targetId = index >= 0 ? pages[index].targetId : pages[0].targetId
+    if (index < 0) return null
+    const { targetId } = pages[index]
     this.active = { targetId, at: Date.now() }
     return targetId
   }
@@ -455,11 +567,6 @@ export class PhoneCdpBackend extends CdpBackend {
     super
       .rawSend('Target.detachFromTarget', { sessionId })
       .catch(() => undefined)
-  }
-
-  private forgetActive(): Record<string, never> {
-    this.active = null
-    return {}
   }
 
   private toTab(target: TargetInfo, index: number, isActive: boolean): TabInfo {

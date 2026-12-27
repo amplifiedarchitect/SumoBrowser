@@ -124,8 +124,8 @@ describe('PageManager sessions', () => {
         },
         Accessibility: { enable: async () => ({}) },
         Emulation: {
-          setFocusEmulationEnabled: async () => {
-            emulated.push(sessionId)
+          setFocusEmulationEnabled: async (params: { enabled: boolean }) => {
+            emulated.push(params.enabled ? sessionId : `${sessionId} off`)
             return {}
           },
         },
@@ -197,6 +197,22 @@ describe('PageManager sessions', () => {
     const agentPage = await pages.newPage('https://a.example')
     const { sessionId } = await pages.getSession(agentPage)
     expect(emulated).toEqual([sessionId])
+  })
+
+  it('keeps every page a run uses working while hidden, until the run ends', async () => {
+    const { cdp, emulated } = browserWith()
+    const pages = new PageManager(cdp)
+    await pages.list()
+    await pages.getSession(1) // the user's tab, before the run
+    pages.startRun()
+    expect(emulated).toEqual([])
+    const { sessionId } = await pages.getSession(1)
+    await pages.getSession(1)
+    expect(emulated).toEqual([sessionId])
+    await pages.endRun()
+    expect(emulated).toEqual([sessionId, `${sessionId} off`])
+    await pages.getSession(1)
+    expect(emulated).toHaveLength(2)
   })
 
   it('closes a tab whose open failed instead of leaving it behind', async () => {

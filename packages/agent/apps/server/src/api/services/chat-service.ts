@@ -103,7 +103,9 @@ export interface ChatServiceDeps {
   browser: Browser
   /** startRunTabs: the desktop's only; a phone's service has none. */
   browserMcp: Pick<BrowserMcpModule, 'createLease'> &
-    Partial<Pick<BrowserMcpModule, 'startRunTabs'>>
+    Partial<
+      Pick<BrowserMcpModule, 'startRunTabs' | 'isRunWatched' | 'noteRunTab'>
+    >
   sumoId?: string
   aiSdkDevtoolsEnabled?: boolean
   serverPort: number
@@ -183,13 +185,12 @@ export class ChatService {
     request: HydratedChatRequest,
     _requestAbortSignal: AbortSignal,
   ): Promise<Response> {
-    // Sites' permission prompts (location, notifications, camera, mic) are
-    // denied while the run works, and come back when it ends, Stop included.
-    const hold = this.deps.browser as Partial<
-      Pick<Browser, 'holdPermissionPrompts'>
-    >
-    const releasePrompts =
-      (await hold.holdPermissionPrompts?.().catch(() => undefined)) ??
+    // The run's pages keep working while hidden, and sites' permission prompts
+    // (location, notifications, camera, mic) are denied, until it ends, Stop
+    // included.
+    const browser = this.deps.browser as Partial<Pick<Browser, 'startRun'>>
+    const endRun =
+      (await browser.startRun?.(request.workTab).catch(() => undefined)) ??
       (async () => undefined)
     try {
       const run = await this.conversationRuns.start({
@@ -231,10 +232,10 @@ export class ChatService {
         if (this.steerable.get(request.conversationId) === run.runId) {
           this.steerable.delete(request.conversationId)
         }
-        return releasePrompts()
+        return endRun()
       })
     } catch (error) {
-      void releasePrompts()
+      void endRun()
       if (error instanceof ConversationRunAlreadyActiveError) {
         // Sumo: never a dead end. The panel reads the code, sends the
         // message into the running turn (steer) and attaches to it.
@@ -272,6 +273,10 @@ export class ChatService {
   ): ReadableStream<UIMessageChunk> | undefined {
     if (!this.conversationRuns.getSnapshot(conversationId)) return undefined
     return this.conversationRuns.subscribe(conversationId, runId)
+  }
+
+  restorePanels(conversationId: string, tabIds: readonly number[]): void {
+    this.conversationRuns.restorePanels(conversationId, tabIds)
   }
 
   removePanelTab(tabId: number): void {
@@ -441,6 +446,12 @@ export class ChatService {
               (page) => page.pageId === scheduledPageId,
             )
             scheduledWindowId = scheduledPage?.windowId
+            if (scheduledPage) {
+              this.deps.browserMcp.noteRunTab?.(
+                request.conversationId,
+                scheduledPage.tabId,
+              )
+            }
           } catch (error) {
             logger.warn('Failed to look up scheduled page metadata', {
               conversationId: request.conversationId,
@@ -1110,7 +1121,7 @@ export class ChatService {
         aiSdkDevtoolsEnabled: this.deps.aiSdkDevtoolsEnabled,
         outputFileAccess,
         confirmCommand: this.confirmCommandFor(agentConfig.conversationId),
-        openFile: this.openFileFor(browserContext),
+        openFile: this.openFileFor(agentConfig.conversationId, browserContext),
         onPhone: this.deps.deviceId !== undefined,
         handOff: this.handOffFor(agentConfig.conversationId),
         toolPolicy: this.toolPolicyFor(agentConfig.conversationId),
@@ -1140,11 +1151,13 @@ export class ChatService {
    * to take it has no such tool.
    */
   private openFileFor(
+    conversationId: string,
     browserContext: BrowserContext | undefined,
   ): OpenFileInBrowser | undefined {
     const { deviceId, phoneFilesPort } = this.deps
     if (deviceId === undefined) {
-      return (path) => this.openFileInBrowser(path, browserContext)
+      return (path) =>
+        this.openFileInBrowser(path, conversationId, browserContext)
     }
     if (phoneFilesPort === undefined) return undefined
     return async (path, folder) => {
@@ -1161,16 +1174,23 @@ export class ChatService {
   }
 
   /**
-   * Sumo: a working-folder file in a new tab in front, in the
-   * chat's window (file:// URL; the tool checked it is inside the folder).
+   * Sumo: a working-folder file in a new tab, in front for a user who
+   * is watching the run, in the chat's window (file:// URL; the tool checked it is inside the folder).
    */
   private async openFileInBrowser(
     absolutePath: string,
+    conversationId: string,
     browserContext: BrowserContext | undefined,
   ): Promise<string> {
+    const { browserMcp } = this.deps
+    const isWatched = (await browserMcp.isRunWatched?.(conversationId)) ?? true
     const page = await this.deps.browser.newPage(
       pathToFileURL(absolutePath).href,
-      { background: false, windowId: browserContext?.windowId },
+      {
+        background: !isWatched,
+        windowId: browserContext?.windowId,
+        onCreated: (tabId) => browserMcp.noteRunTab?.(conversationId, tabId),
+      },
     )
     return `Opened ${absolutePath} in a new tab (page ${page}). Snapshot or screenshot page ${page} to look at it.`
   }

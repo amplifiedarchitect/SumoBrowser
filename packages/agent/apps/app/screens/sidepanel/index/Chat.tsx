@@ -84,9 +84,10 @@ export const Chat = () => {
 
   const [input, setInput] = useState('')
   const [attachedTabs, setAttachedTabs] = useState<chrome.tabs.Tab[]>([])
+  const [ownTabAttached, setOwnTabAttached] = useState(false)
   const [mounted, setMounted] = useState(false)
   useRunTabs(conversationId, status, setAttachedTabs)
-  useLinkedTabsSync(conversationId, attachedTabs)
+  useLinkedTabsSync(conversationId, ownTabAttached ? attachedTabs : undefined)
   useTabsLeavingGroups(conversationId, attachedTabs, setAttachedTabs)
 
   useEffect(() => {
@@ -102,6 +103,7 @@ export const Chat = () => {
         })
       ).filter(isWorkableTab)
       setAttachedTabs(currentTab)
+      setOwnTabAttached(true)
     })()
   }, [])
 

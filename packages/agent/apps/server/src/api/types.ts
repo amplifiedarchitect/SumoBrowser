@@ -61,6 +61,8 @@ const ChatInputSchema = z.object({
   supportsReasoning: z.boolean().optional().default(true),
   mode: z.enum(['chat', 'agent']).optional().default('agent'),
   origin: z.enum(['sidepanel', 'newtab']).optional().default('sidepanel'),
+  // Sumo: the address of the phone's tab this run starts in (phone-cdp.ts).
+  workTab: z.string().max(4000).optional(),
   // Sumo: the chat's Manual / Auto / Social media switch (consent/policy.ts).
   // Only Sumo's own extension may send anything but 'manual' (routes/chat.ts).
   consentMode: z

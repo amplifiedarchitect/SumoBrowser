@@ -16,6 +16,7 @@ function fakePhone(
   frozen: string[] = [],
 ) {
   const calls: Call[] = []
+  let shown = visible
   let sessions = 0
   const sessionTarget = new Map<string, string>()
   const spy = spyOn(CdpBackend.prototype, 'rawSend').mockImplementation(
@@ -53,7 +54,7 @@ function fakePhone(
           return {
             result: {
               value:
-                sessionTarget.get(String(sessionId)) === visible
+                sessionTarget.get(String(sessionId)) === shown
                   ? 'visible'
                   : 'hidden',
             },
@@ -68,7 +69,11 @@ function fakePhone(
       }
     },
   )
-  return { calls, spy }
+  /** The user moves to another tab. */
+  const show = (targetId: string) => {
+    shown = targetId
+  }
+  return { calls, spy, show }
 }
 
 describe('PhoneCdpBackend', () => {
@@ -122,12 +127,12 @@ describe('PhoneCdpBackend', () => {
       ['a', 'c'],
     )
     spy = fake.spy
-    const started = Date.now()
+    const started = performance.now()
     expect((await phone.Browser.getActiveTab()).tab?.targetId).toBe('b')
     // And again, when the frozen tabs' sessions are the kept ones.
     await new Promise((resolve) => setTimeout(resolve, 1600))
     expect((await phone.Browser.getActiveTab()).tab?.targetId).toBe('b')
-    expect(Date.now() - started).toBeLessThan(2500)
+    expect(performance.now() - started).toBeLessThan(2500)
   })
 
   it('asks again through the sessions it kept: no new session, the question beside the list', async () => {
@@ -203,15 +208,23 @@ describe('PhoneCdpBackend', () => {
     })
   })
 
-  describe('one page per run (QA note 22: every opened page flashes)', () => {
+  describe('a run works in its own page', () => {
     const opened = (calls: Call[]) =>
       calls.filter((c) => c.method === 'Target.createTarget').length
     const navigations = (calls: Call[]) =>
       calls.filter((c) => c.method === 'Page.navigate')
+    const activated = (calls: Call[]) =>
+      calls.filter((c) => c.method === 'Target.activateTarget')
+    const active = async () => (await phone.Browser.getActiveTab()).tab
+    const twoTabs = () => [
+      { targetId: 'a', url: 'https://a/' },
+      { targetId: 'b', url: 'https://b/' },
+    ]
 
     it("loads the run's next page in its first one", async () => {
       const fake = fakePhone([{ targetId: 'a', url: 'https://a/' }], 'new1')
       spy = fake.spy
+      phone.runStarted()
       const first = (await phone.Browser.createTab({ url: 'https://one/' })).tab
       const second = (await phone.Browser.createTab({ url: 'https://two/' }))
         .tab
@@ -230,25 +243,112 @@ describe('PhoneCdpBackend', () => {
     it('opens a new page for the next run', async () => {
       const fake = fakePhone([{ targetId: 'a', url: 'https://a/' }], 'new1')
       spy = fake.spy
+      phone.runStarted()
       await phone.Browser.createTab({ url: 'https://one/' })
-      await phone.Browser.resetPermissions({})
+      phone.runEnded()
+      phone.runStarted()
       await phone.Browser.createTab({ url: 'https://two/' })
       expect(opened(fake.calls)).toBe(2)
       expect(navigations(fake.calls)).toHaveLength(0)
     })
 
-    it('leaves the page alone once the person moved to another', async () => {
-      const fake = fakePhone([{ targetId: 'a', url: 'https://a/' }], 'a')
+    it('stays in its page once the user moved to another', async () => {
+      const fake = fakePhone(twoTabs(), 'a')
       spy = fake.spy
+      phone.runStarted()
       await phone.Browser.createTab({ url: 'https://one/' })
+      fake.show('b')
       await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect((await active())?.targetId).toBe('new2')
       await phone.Browser.createTab({ url: 'https://two/' })
-      expect(opened(fake.calls)).toBe(2)
+      expect(opened(fake.calls)).toBe(1)
+      expect(navigations(fake.calls)).toHaveLength(1)
+      expect(activated(fake.calls)).toHaveLength(0)
+      expect((await active())?.targetId).toBe('new2')
+    })
+
+    it('starts in the page in front, and keeps it when the user leaves', async () => {
+      const fake = fakePhone(twoTabs(), 'b')
+      spy = fake.spy
+      phone.runStarted()
+      expect((await active())?.targetId).toBe('b')
+      fake.show('a')
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect((await active())?.targetId).toBe('b')
+    })
+
+    it('starts in the page it was asked for in, though the user has left it', async () => {
+      const fake = fakePhone(twoTabs(), 'b')
+      spy = fake.spy
+      phone.runStarted('https://a/')
+      expect((await active())?.targetId).toBe('a')
+      // An address that no page has: the one in front.
+      phone.runStarted('https://gone/')
+      expect((await active())?.targetId).toBe('b')
+    })
+
+    it('asks no page whether it is on screen after the start', async () => {
+      const fake = fakePhone(twoTabs(), 'b')
+      spy = fake.spy
+      phone.runStarted()
+      await active()
+      fake.calls.length = 0
+      await phone.Browser.getTabs()
+      await active()
+      expect(fake.calls.map((c) => c.method)).toEqual([
+        'Target.getTargets',
+        'Target.getTargets',
+      ])
+    })
+
+    it('works in the tab made for it, not in the one in front', async () => {
+      const workTab = 'about:blank#sumo-1'
+      const fake = fakePhone(
+        [...twoTabs(), { targetId: 'w', url: workTab }],
+        'a',
+      )
+      spy = fake.spy
+      phone.runStarted(workTab)
+      expect((await active())?.targetId).toBe('w')
+      await phone.Browser.createTab({ url: 'https://one/' })
+      expect(opened(fake.calls)).toBe(0)
+      expect(navigations(fake.calls)).toHaveLength(1)
+    })
+
+    it("has no page, and never the user's, when its own is gone", async () => {
+      const pages = twoTabs()
+      const fake = fakePhone(pages, 'a')
+      spy = fake.spy
+      phone.runStarted('about:blank#sumo-gone')
+      expect(await active()).toBeUndefined()
+      const { tab } = await phone.Browser.createTab({ url: 'https://one/' })
+      expect((await active())?.targetId).toBe(tab.targetId)
+      pages.pop()
+      expect(await active()).toBeUndefined()
+    })
+
+    it('goes on in the page it acts in, and back when that one closes', async () => {
+      const pages = twoTabs()
+      const fake = fakePhone(pages, 'a')
+      spy = fake.spy
+      phone.runStarted()
+      await active()
+      const { sessionId } = await phone.Target.attachToTarget({
+        targetId: 'b',
+        flatten: true,
+      })
+      await phone.session(sessionId).Runtime.evaluate({ expression: '1' })
+      expect((await active())?.targetId).toBe('a')
+      await phone.session(sessionId).Input.insertText({ text: 'x' })
+      expect((await active())?.targetId).toBe('b')
+      pages.pop()
+      expect((await active())?.targetId).toBe('a')
     })
 
     it("opens beside another open in flight (a script's parallel opens)", async () => {
       const fake = fakePhone([{ targetId: 'a', url: 'https://a/' }], 'new1')
       spy = fake.spy
+      phone.runStarted()
       await phone.Browser.createTab({ url: 'https://one/' })
       await Promise.all([
         phone.Browser.createTab({ url: 'https://two/' }),
@@ -258,24 +358,22 @@ describe('PhoneCdpBackend', () => {
       expect(navigations(fake.calls)).toHaveLength(1)
     })
 
-    it('does not bring forward the page already on screen', async () => {
+    it('brings a tab forward only for a user who watches the run', async () => {
       const fake = fakePhone(
-        [
-          { targetId: 'a', url: 'https://a/' },
-          { targetId: 'b', url: 'https://b/' },
-        ],
+        [...twoTabs(), { targetId: 'c', url: 'https://c/' }],
         'a',
       )
       spy = fake.spy
-      const { tabs } = await phone.Browser.getTabs()
-      await phone.Browser.activateTab({ tabId: tabs[0].tabId })
-      expect(fake.calls.some((c) => c.method === 'Target.activateTarget')).toBe(
-        false,
-      )
-      await phone.Browser.activateTab({ tabId: tabs[1].tabId })
-      expect(
-        fake.calls.find((c) => c.method === 'Target.activateTarget')?.params,
-      ).toEqual({ targetId: 'b' })
+      phone.runStarted()
+      await phone.Browser.activateTab({ targetId: 'a' })
+      expect(activated(fake.calls)).toHaveLength(0)
+      await phone.Browser.activateTab({ targetId: 'b' })
+      expect(activated(fake.calls)).toHaveLength(1)
+      // The user is in c: the run changes to a, and nothing moves on screen.
+      fake.show('c')
+      await phone.Browser.activateTab({ targetId: 'a' })
+      expect(activated(fake.calls)).toHaveLength(1)
+      expect((await active())?.targetId).toBe('a')
     })
   })
 

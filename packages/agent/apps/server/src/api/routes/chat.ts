@@ -90,6 +90,8 @@ const ConsentAnswerSchema = z.object({
 
 const LinkedTabsSchema = z.object({
   tabIds: z.array(z.number().int()).max(500),
+  /** The panel's tabs before this change; without them, tabIds replaces every link. */
+  was: z.array(z.number().int()).max(500).optional(),
 })
 
 const ConsentModeSchema = z.object({
@@ -468,7 +470,8 @@ export function createChatRoutes(deps: ChatRouteDeps): Hono<Env> {
       const { conversationId } = c.req.valid('param')
       if (!(await mayUse(c, conversationId)))
         return c.json({ error: 'Conversation not found' }, 404)
-      deps.browserMcp.setLinkedTabs(conversationId, c.req.valid('json').tabIds)
+      const { tabIds, was } = c.req.valid('json')
+      deps.browserMcp.setLinkedTabs(conversationId, tabIds, was)
       return c.json({ success: true })
     },
   )
@@ -488,6 +491,20 @@ export function createChatRoutes(deps: ChatRouteDeps): Hono<Env> {
       })
     },
   )
+  // Sumo: the conversation's open tabs when the app knows none, as after a
+  // restart. Their panels show the conversation from then on.
+  app.post('/:conversationId/find-tabs', async (c) => {
+    // No Zod middleware, as in /state above.
+    const parsed = ConversationIdParamSchema.safeParse(c.req.param())
+    if (!parsed.success)
+      return c.json({ error: 'Invalid conversation id' }, 400)
+    const { conversationId } = parsed.data
+    if (!(await mayUse(c, conversationId)))
+      return c.json({ error: 'Conversation not found' }, 404)
+    const tabIds = await deps.browserMcp.runGroupTabs(conversationId)
+    service.restorePanels(conversationId, tabIds)
+    return c.json({ tabIds })
+  })
   // Sumo: a message for the running turn. It joins the turn at its
   // next step; 404 with code no_run when no turn takes it (the panel then
   // sends it as a normal message).

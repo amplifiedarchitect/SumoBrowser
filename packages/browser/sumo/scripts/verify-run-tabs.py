@@ -435,9 +435,36 @@ def groups_titled(b, title):
     return [g for g in b.call("Browser.getTabGroups").get("groups", []) if g.get("title") == title]
 
 
+def restore_box():
+    """The "Restore pages?" box of a start after a crash, or None."""
+    return next((w for w in vcw.windows() if w[2] == "Restore pages?"), None)
+
+
+def close_restore_box():
+    """Until the box is answered, Chromium saves nothing of this session."""
+    box = restore_box()
+    if box:
+        vcw.hd("-Action", "close", "-Hwnd", str(box[0]))
+
+
+def start_again(b, exe):
+    """Ends Sumo and starts it again with its last tabs and groups. Returns the port and the browser."""
+    finish(b, exe)
+    port, b = launch(exe, restore=True)
+    box = restore_box()  # an end by the test counts as a crash, so Sumo asks first
+    if box:
+        _, _, width, height = box[1]  # its Restore button is at the lower right
+        vcw.hd("-Action", "click", "-Hwnd", str(box[0]), "-X", str(width - 66), "-Y", str(height - 48))
+        time.sleep(3)
+    SERVER["key"] = sumo_cdp.launch_key(port)
+    SERVER["url"] = f"http://127.0.0.1:{server_port(exe)}"
+    return port, b
+
+
 def restarted(b, replay, model_base, base, exe):
     """n: a run's group comes back when Sumo starts again; a tab attached to the conversation after that joins
     it, from another window too, and goes with the group. Returns the relaunched browser."""
+    close_restore_box()
     time.sleep(11)  # Sumo's automation tab limit (5 every 10 s)
     home = f"{base}/home.html?run=n"
     start = new_tab(b, home)
@@ -449,12 +476,11 @@ def restarted(b, replay, model_base, base, exe):
                   if g.get("groupId") == group), None)
     check("n: before the restart, the run's group holds its start tab", group is not None and start in members,
           f"group {group} {members}")
-    finish(b, exe)
-    port, b = launch(exe, restore=True)
-    SERVER["key"] = sumo_cdp.launch_key(port)
-    SERVER["url"] = f"http://127.0.0.1:{server_port(exe)}"
+    time.sleep(4)  # Chromium writes the session every 2.5 s
+    port, b = start_again(b, exe)
     restored = eventually(lambda: groups_titled(b, title), 15)
-    start = next((t for t, info in tabs(b).items() if "run=n" in info.get("url", "")), None)
+    # The run's page loaded in its start tab.
+    start = next((t for t, info in tabs(b).items() if "/n1.html" in info.get("url", "")), None)
     check("n: after the restart, Sumo brought the group back with its start tab",
           len(restored) == 1 and start in restored[0]["tabIds"], f"{restored}, start tab {start}")
     if len(restored) != 1:

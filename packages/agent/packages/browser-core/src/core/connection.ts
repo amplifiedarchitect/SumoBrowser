@@ -22,6 +22,9 @@ export interface CdpConnection extends ProtocolApi {
   ): Promise<unknown>
   isConnected(): boolean
   connectionEpoch(): number
+  /** A phone's: it has no tab ids to name a run's tab by, so the run is told to it. */
+  runStarted?(workTab?: string): void
+  runEnded?(): void
 }
 
 /** Internal/agent surfaces we never expose as pages. */

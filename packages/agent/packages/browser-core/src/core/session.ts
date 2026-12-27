@@ -139,19 +139,23 @@ export class BrowserSession {
     return this.connection.isConnected()
   }
 
-  private permissionHolds = 0
+  private runs = 0
 
   /**
-   * While the assistant works, sites cannot ask for the location, notifications,
-   * the camera or the microphone:
+   * A run starts; what it returns ends it. While the assistant works, the pages it
+   * uses keep working in a hidden tab, and sites cannot ask for the location,
+   * notifications, the camera or the microphone:
    * each is denied for every site, so no prompt waits unseen over its page and
-   * the site carries on as if the user said no. Runs at once share one hold;
-   * the last one's release resets the overrides (a dropped connection resets
+   * the site carries on as if the user said no. Runs at once share this;
+   * the last one's end resets the overrides (a dropped connection resets
    * them too), so the user's own settings come back as they were.
+   * @param workTab the address of the tab the run starts in (a phone's).
    */
-  async holdPermissionPrompts(): Promise<() => Promise<void>> {
-    this.permissionHolds++
-    if (this.permissionHolds === 1) {
+  async startRun(workTab?: string): Promise<() => Promise<void>> {
+    this.runs++
+    if (this.runs === 1) {
+      this.connection.runStarted?.(workTab)
+      this.pages.startRun()
       // A browser that cannot override one keeps asking for it.
       await Promise.allSettled(
         BLOCKED_PERMISSIONS.map((name) =>
@@ -166,8 +170,10 @@ export class BrowserSession {
     return async () => {
       if (released) return
       released = true
-      this.permissionHolds--
-      if (this.permissionHolds > 0) return
+      this.runs--
+      if (this.runs > 0) return
+      this.connection.runEnded?.()
+      await this.pages.endRun()
       try {
         await this.connection.Browser.resetPermissions({})
       } catch {

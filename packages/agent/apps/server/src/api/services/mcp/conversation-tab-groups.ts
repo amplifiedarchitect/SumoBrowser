@@ -61,6 +61,8 @@ const GROUP_COLOR_ORDER = [
 export interface GroupTitles {
   get(conversationId: string): string | undefined
   set(conversationId: string, title: string): void
+  /** The last conversation that took this title. */
+  newest(title: string): string | undefined
 }
 
 /** Titles for this server's life only (tests, and when no file is given). */
@@ -71,7 +73,19 @@ export function memoryGroupTitles(): GroupTitles {
     set: (conversationId, title) => {
       titles.set(conversationId, title)
     },
+    newest: (title) => newestWith(titles, title),
   }
+}
+
+function newestWith(
+  titles: ReadonlyMap<string, string>,
+  title: string,
+): string | undefined {
+  let newest: string | undefined
+  for (const [conversationId, saved] of titles) {
+    if (saved === title) newest = conversationId
+  }
+  return newest
 }
 
 const MAX_SAVED_TITLES = 500
@@ -96,6 +110,7 @@ export function fileGroupTitles(path: string): GroupTitles {
   }
   return {
     get: (conversationId) => load().get(conversationId),
+    newest: (title) => newestWith(load(), title),
     set: (conversationId, title) => {
       const all = load()
       if (all.get(conversationId) === title) return
@@ -222,12 +237,26 @@ export class ConversationTabGroups {
    * The tabs linked in the assistant window right now. Newly linked tabs join
    * the conversation's group; tabs no longer linked leave it, and the run no
    * longer drives them (isUnlinked) until they are linked again.
+   *
+   * @param was the tabs that panel had linked before. Another panel of the
+   * conversation may have linked others: only the difference counts then.
    */
-  setLinkedTabs(conversationId: string, tabIds: readonly number[]): void {
-    const next = new Set(tabIds)
+  setLinkedTabs(
+    conversationId: string,
+    tabIds: readonly number[],
+    was?: readonly number[],
+  ): void {
     const previous = this.linked.get(conversationId) ?? new Set<number>()
     const unlinked = this.unlinked.get(conversationId) ?? new Set<number>()
-    const removed = [...previous].filter((tabId) => !next.has(tabId))
+    const removed = [...(was ?? previous)].filter(
+      (tabId) => !tabIds.includes(tabId),
+    )
+    const next = new Set(tabIds)
+    if (was) {
+      for (const tabId of was) next.delete(tabId)
+      for (const tabId of previous) next.add(tabId)
+      for (const tabId of removed) next.delete(tabId)
+    }
     for (const tabId of removed) unlinked.add(tabId)
     for (const tabId of next) unlinked.delete(tabId)
     this.linked.set(conversationId, next)
@@ -290,6 +319,22 @@ export class ConversationTabGroups {
     return (
       this.groups.get(conversationId)?.title ?? this.titles.get(conversationId)
     )
+  }
+
+  /**
+   * The open tabs of the conversation's group. A group that came back with
+   * new ids (Sumo restarted, or the user reopened it) is found by its title.
+   */
+  groupTabs(conversationId: string): Promise<number[]> {
+    return this.enqueue(conversationId, async () => {
+      const known = this.groups.get(conversationId)
+      let group = known && (await this.resolveGroup(conversationId, known))
+      if (!group) {
+        const found = await this.recover(conversationId, [])
+        group = found && (await this.resolveGroup(conversationId, found))
+      }
+      return group ? [...group.tabIds] : []
+    })
   }
 
   /** True when the user unlinked this tab from the conversation. */
@@ -528,7 +573,8 @@ export class ConversationTabGroups {
   /**
    * After a restart: the conversation's group as Chrome brought it back,
    * found by its saved title: the one holding one of these tabs, else the
-   * only one with that title that no other conversation has. Its tabs are
+   * only one with that title, which goes to the newest conversation of that
+   * title when no other has it. Its tabs are
    * the conversation's again. Undefined when there is none, null when the
    * groups could not be listed.
    */
@@ -549,7 +595,10 @@ export class ConversationTabGroups {
     const group =
       named.find((candidate) =>
         candidate.tabIds.some((tabId) => tabIds.includes(tabId)),
-      ) ?? (named.length === 1 ? named[0] : undefined)
+      ) ??
+      (named.length === 1 && this.titles.newest(title) === conversationId
+        ? named[0]
+        : undefined)
     if (!group) return undefined
     const state: GroupState = {
       groupId: group.groupId,

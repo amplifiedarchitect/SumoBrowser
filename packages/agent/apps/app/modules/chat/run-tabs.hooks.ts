@@ -77,23 +77,52 @@ async function runTabs(
   }
 }
 
+/** The tabs a panel last had linked, and in which conversation. */
+interface LinkedTabs {
+  conversationId: string
+  tabIds: number[]
+}
+
 /**
- * Sumo: the server learns the linked tabs each time they
- * change, mid-run too: a linked tab joins the conversation's tab group, and an
+ * What the user changed in this panel; undefined when it only shows the
+ * conversation. The tab a panel opens in is ticked by itself, which links and
+ * unlinks nothing: the conversation may be at work in other tabs.
+ */
+export function linkedTabsChange(
+  before: LinkedTabs | undefined,
+  now: LinkedTabs,
+): { tabIds: number[]; was: number[] } | undefined {
+  if (before?.conversationId !== now.conversationId) return undefined
+  if (before.tabIds.join() === now.tabIds.join()) return undefined
+  return { tabIds: now.tabIds, was: before.tabIds }
+}
+
+/**
+ * Sumo: the server learns each tab the user links or unlinks,
+ * mid-run too: a linked tab joins the conversation's tab group, and an
  * unlinked one leaves it and the run no longer drives it.
+ *
+ * @param tabs undefined until the panel has ticked the tab it opened in.
  */
 export function useLinkedTabsSync(
   conversationId: string | undefined,
-  tabs: chrome.tabs.Tab[],
+  tabs: chrome.tabs.Tab[] | undefined,
 ): void {
+  const last = useRef<LinkedTabs>(undefined)
   const key = tabs
-    .map((tab) => tab.id)
+    ?.map((tab) => tab.id)
     .filter((id): id is number => id !== undefined)
     .sort((a, b) => a - b)
     .join(',')
   useEffect(() => {
-    if (!conversationId) return
-    const tabIds = key ? key.split(',').map(Number) : []
+    if (!conversationId || key === undefined) return
+    const now = {
+      conversationId,
+      tabIds: key ? key.split(',').map(Number) : [],
+    }
+    const change = linkedTabsChange(last.current, now)
+    last.current = now
+    if (!change) return
     void (async () => {
       const serverUrl = await resolveAgentServerUrl()
       await fetch(
@@ -101,7 +130,7 @@ export function useLinkedTabsSync(
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ tabIds }),
+          body: JSON.stringify(change),
         },
       )
     })().catch(() => undefined)

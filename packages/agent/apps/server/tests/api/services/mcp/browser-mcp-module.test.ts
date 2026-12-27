@@ -406,6 +406,13 @@ describe('BrowserMcpModule', () => {
       'https://news.ycombinator.com',
     )
     expect(addCreatedPages).not.toHaveBeenCalled()
+    // Its chat learns the page a step works in, to find that tab again.
+    expect(runs.pages).toEqual([])
+    await server._registeredTools.tabs.handler({
+      action: 'close',
+      page: phonePages[0].pageId,
+    })
+    expect(runs.pages).toEqual(['https://m.youtube.com/'])
     // Tools that need Sumo desktop's own domains are not offered on a phone.
     for (const name of [
       'sumo_tor_open',
@@ -467,7 +474,7 @@ describe('BrowserMcpModule', () => {
       readOnly: false,
       outputFileAccess: createBrowserOutputFileAccess(),
     })
-    runs.start(conversationId, 'revoked-run')
+    runs.start(conversationId, 'revoked-run', [101])
     const server = inspect(runtime.createMcpServer({ leaseToken: lease.token }))
 
     lease.revoke()
@@ -730,6 +737,8 @@ class TestConversationRuns {
     runId: string
     tabIds: number[]
   }> = []
+  /** The pages the runs' chats were told of. */
+  readonly pages: string[] = []
   private readonly active = new Map<string, ActiveConversationRun>()
 
   activeRun(conversationId: string): ActiveConversationRun | undefined {
@@ -755,6 +764,9 @@ class TestConversationRuns {
         if (this.active.get(conversationId) !== run) return false
         this.associated.push({ conversationId, runId, tabIds: [...tabIds] })
         return true
+      },
+      notePage: (url) => {
+        this.pages.push(url)
       },
     }
     this.active.set(conversationId, run)

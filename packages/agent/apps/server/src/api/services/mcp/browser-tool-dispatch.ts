@@ -32,6 +32,9 @@ import type { RunHomePages } from './run-home-page'
 
 const BROWSER_TOOL_TIMEOUT_MS = 120_000
 
+/** The run's own pages on the desktop; a phone keeps its own (phone-cdp.ts). */
+type RunPages = Pick<RunHomePages, 'take' | 'current' | 'noteDriven'>
+
 export interface BrowserMcpLeaseScope {
   conversationId: string
   outputFileAccess: BrowserOutputFileAccess
@@ -55,7 +58,7 @@ export interface BrowserToolCall {
   trace: BrowserToolPageTrace
   tabGroups: Pick<ConversationTabGroups, 'addCreatedPages' | 'adoptOpened'>
   /** The run's first page open loads in the tab it was sent from. */
-  homePages?: Pick<RunHomePages, 'take'>
+  homePages?: RunPages
   /**
    * Sumo: the user's OK for steps that need one (consent/policy.ts). Runs
    * after the guards; null = go. It may wait for the user's answer.
@@ -268,13 +271,20 @@ function trackBrowserSessionPages(
   session: BrowserSession,
   trace: BrowserToolPageTrace,
   run: ActiveConversationRun,
-  homePages?: Pick<RunHomePages, 'take'>,
+  homePages?: RunPages,
 ): BrowserSession {
+  // A tab or window comes in front only for a user who is watching the run.
+  const isWatched = async () =>
+    !homePages || !!(await homePages.current(run, session.pages))?.isActive
   const trackedPages = new Proxy(session.pages, {
     get(target, property) {
       const value = Reflect.get(target, property, target)
       if (typeof value !== 'function') return value
 
+      // The user may be in another tab: the run's own is its active one.
+      if (property === 'getActive' && homePages) {
+        return () => homePages.current(run, target)
+      }
       if (property === 'newPage') {
         return async (...args: unknown[]) => {
           // Creation is published before load waits or the rest of a `run`
@@ -292,12 +302,16 @@ function trackBrowserSessionPages(
             trace.home = { pageId: home, ...(loads && { url }) }
             return home
           }
+          const background =
+            options?.background !== false || !(await isWatched())
           const pageId = await Reflect.apply(value, target, [
             args[0],
             {
               ...options,
+              background,
               onCreated: (tabId: number) => {
                 run.associateTabs([tabId])
+                homePages?.noteDriven(run, tabId)
                 options?.onCreated?.(tabId)
               },
             },
@@ -315,9 +329,30 @@ function trackBrowserSessionPages(
   return new Proxy(session, {
     get(target, property) {
       if (property === 'pages') return trackedPages
+      if (property === 'windows') {
+        return raisedWhenWatched(target.windows, isWatched)
+      }
       const value = Reflect.get(target, property, target)
       if (typeof value !== 'function') return value
       return value.bind(target)
+    },
+  })
+}
+
+/** The windows, of which one comes in front only for a user who is watching. */
+function raisedWhenWatched(
+  windows: BrowserSession['windows'],
+  isWatched: () => Promise<boolean>,
+): BrowserSession['windows'] {
+  return new Proxy(windows, {
+    get(target, property) {
+      if (property === 'activate') {
+        return async (windowId: number) => {
+          if (await isWatched()) await target.activate(windowId)
+        }
+      }
+      const value = Reflect.get(target, property, target)
+      return typeof value === 'function' ? value.bind(target) : value
     },
   })
 }

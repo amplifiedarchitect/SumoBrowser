@@ -7,10 +7,13 @@ package tor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A launcher runs tor (Android: linker64 <apk>!/lib/arm64-v8a/libTor.so): the launcher's own arguments,
@@ -33,5 +36,44 @@ func TestLauncher(t *testing.T) {
 	if len(got) < 4 || got[0] != "--flag" || got[1] != "/app.apk!/lib/arm64-v8a/libTor.so" || got[2] != "-f" ||
 		!strings.HasSuffix(got[3], "torrc") || !strings.HasPrefix(got[len(got)-1], "LD=/app.apk!/lib/arm64-v8a") {
 		t.Fatalf("argv %q", got)
+	}
+}
+
+func TestAnOldCookieIsNeverRead(t *testing.T) {
+	dir := t.TempDir()
+	portFile, cookie := filepath.Join(dir, "control-port"), filepath.Join(dir, "control_auth_cookie")
+	for _, f := range []string{portFile, cookie} {
+		if err := os.WriteFile(f, []byte("PORT=127.0.0.1:1\n              the last run"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended := errors.New("tor ended")
+	_, err := Start(context.Background(), Options{DataDir: dir, Run: func([]string) error {
+		for _, f := range []string{portFile, cookie} {
+			if _, err := os.Stat(f); err == nil {
+				t.Errorf("%s of the last run is still there", filepath.Base(f))
+			}
+		}
+		return ended
+	}})
+	if err == nil {
+		t.Fatal("no tor, and no error")
+	}
+}
+
+func TestWaitsForTheCookieAfterThePort(t *testing.T) {
+	dir := t.TempDir()
+	portFile, cookie := filepath.Join(dir, "control-port"), filepath.Join(dir, "control_auth_cookie")
+	if err := os.WriteFile(portFile, []byte("PORT=127.0.0.1:9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var written atomic.Bool
+	time.AfterFunc(300*time.Millisecond, func() {
+		written.Store(true)
+		_ = os.WriteFile(cookie, make([]byte, cookieSize), 0o600)
+	})
+	addr, err := waitFiles(context.Background(), portFile, cookie, make(chan struct{}))
+	if err != nil || addr != "127.0.0.1:9" || !written.Load() {
+		t.Fatalf("%q %v, cookie written: %v", addr, err, written.Load())
 	}
 }

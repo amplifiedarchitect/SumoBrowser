@@ -132,6 +132,7 @@ type RunTabGroups = Pick<
   | 'isUnlinked'
   | 'openedTabs'
   | 'groupTitle'
+  | 'groupTabs'
 >
 
 const NO_TAB_GROUPS: RunTabGroups = {
@@ -142,6 +143,7 @@ const NO_TAB_GROUPS: RunTabGroups = {
   adoptOpened: () => {},
   openedTabs: () => [],
   groupTitle: () => undefined,
+  groupTabs: async () => [],
 }
 
 export class InvalidBrowserToolLeaseError extends Error {
@@ -300,7 +302,7 @@ export class BrowserMcpModule {
     if (run && tabId !== undefined && !tool.annotations?.readOnlyHint) {
       this.homePages.noteDriven(run, tabId)
     }
-    return await dispatchBrowserTool({
+    const result = await dispatchBrowserTool({
       tool,
       args,
       context: placement ? { ...context, ...placement } : context,
@@ -312,6 +314,9 @@ export class BrowserMcpModule {
       // A start tab dragged out of the group is no longer the run's.
       ...(!lease?.browserSession && {
         homePages: {
+          current: (active, pages) => this.homePages.current(active, pages),
+          noteDriven: (active, tabId) =>
+            this.homePages.noteDriven(active, tabId),
           take: (active, pages) =>
             active.homeTabIds.some((home) =>
               tabGroups.isUnlinked(active.conversationId, home),
@@ -322,11 +327,21 @@ export class BrowserMcpModule {
       }),
       consent: this.consentFor(lease?.conversationId ?? OUTSIDE_AGENTS_ID, run),
     })
+    // A phone's chat remembers its tab for History, and knows it by this address.
+    if (run && lease?.browserSession && typeof args.page === 'number') {
+      const url = context.session.pages.getInfo(args.page)?.url
+      if (url) run.notePage(url)
+    }
+    return result
   }
 
   /** Sumo: the tabs linked in the conversation's assistant window. */
-  setLinkedTabs(conversationId: string, tabIds: readonly number[]): void {
-    this.tabGroups.setLinkedTabs(conversationId, tabIds)
+  setLinkedTabs(
+    conversationId: string,
+    tabIds: readonly number[],
+    was?: readonly number[],
+  ): void {
+    this.tabGroups.setLinkedTabs(conversationId, tabIds, was)
   }
 
   /**
@@ -339,6 +354,20 @@ export class BrowserMcpModule {
     if (run) void this.tabGroups.placementFor(run)
   }
 
+  /** Whether the user is watching: the tab the run works in is the one in front. */
+  async isRunWatched(conversationId: string): Promise<boolean> {
+    const run = this.deps.conversationRuns.activeRun(conversationId)
+    if (!run) return true
+    const { pages } = this.deps.browserSession
+    return !!(await this.homePages.current(run, pages))?.isActive
+  }
+
+  /** A tab the run opened outside of its browser tools. */
+  noteRunTab(conversationId: string, tabId: number): void {
+    const run = this.deps.conversationRuns.activeRun(conversationId)
+    if (run) this.homePages.noteDriven(run, tabId)
+  }
+
   /** The tabs this conversation's runs opened themselves. */
   runOpenedTabs(conversationId: string): number[] {
     return this.tabGroups.openedTabs(conversationId)
@@ -347,6 +376,11 @@ export class BrowserMcpModule {
   /** The title of the conversation's tab group, if any. */
   runGroupTitle(conversationId: string): string | undefined {
     return this.tabGroups.groupTitle(conversationId)
+  }
+
+  /** The open tabs of the conversation's group, after a restart too. */
+  runGroupTabs(conversationId: string): Promise<number[]> {
+    return this.tabGroups.groupTabs(conversationId)
   }
 
   private consentFor(

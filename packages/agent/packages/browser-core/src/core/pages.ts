@@ -58,8 +58,12 @@ export class PageManager {
   private readonly sessions = new Map<string, SessionId>()
   /** One guarded handle per session id, so callers comparing sessions still match. */
   private readonly guarded = new Map<SessionId, ProtocolApi>()
-  /** Tabs this agent opened: they run with focus emulation (see attach). */
+  /** Tabs this agent opened: they keep working while hidden (see keepWorking). */
   private readonly agentTabs = new Set<number>()
+  /** Pages kept working while hidden: the target, and the session it was asked on. */
+  private readonly atWork = new Map<string, SessionId>()
+  /** A run is at work: every page it uses keeps working while hidden. */
+  private running = false
   /** Navigations, DOMContentLoaded and dialogs of each attached page. */
   readonly signals = new PageSignals()
   private connectionEpoch: number
@@ -135,12 +139,54 @@ export class PageManager {
       throw new Error(`Unknown page ${pageId}. List pages to see what is open.`)
     }
     const sessionId = await this.attach(info.targetId, pageId)
-    return {
-      targetId: info.targetId,
-      sessionId,
-      session: this.handle(info.targetId, sessionId),
-      url: info.url,
-    }
+    const session = this.handle(info.targetId, sessionId)
+    this.keepWorking(info, sessionId, session)
+    return { targetId: info.targetId, sessionId, session, url: info.url }
+  }
+
+  /** A run starts: the pages it uses keep working while the user is elsewhere. */
+  startRun(): void {
+    this.running = true
+  }
+
+  /** The runs ended: their pages rest again when hidden, as any other. */
+  async endRun(): Promise<void> {
+    this.running = false
+    const pages = [...this.atWork]
+    this.atWork.clear()
+    await Promise.allSettled(
+      pages
+        .filter(([targetId, sessionId]) => {
+          return this.sessions.get(targetId) === sessionId
+        })
+        .map(([targetId, sessionId]) =>
+          this.handle(targetId, sessionId).Emulation.setFocusEmulationEnabled({
+            enabled: false,
+          }),
+        ),
+    )
+  }
+
+  /**
+   * Chromium gives a hidden page one timer a second and no frames, and its clicks
+   * and fills can wait seconds for an answer. Focus emulation lets it run at full
+   * speed. For the pages of a run and the tabs the agent opened; any other tab
+   * keeps its real state. Not waited for: the page's next command comes after it.
+   */
+  private keepWorking(
+    info: PageInfo,
+    sessionId: SessionId,
+    session: ProtocolApi,
+  ): void {
+    if (!this.running && !this.agentTabs.has(info.tabId)) return
+    if (this.atWork.get(info.targetId) === sessionId) return
+    this.atWork.set(info.targetId, sessionId)
+    session.Emulation.setFocusEmulationEnabled({ enabled: true }).catch(() => {
+      // A crashed page: asked again at its next use.
+      if (this.atWork.get(info.targetId) === sessionId) {
+        this.atWork.delete(info.targetId)
+      }
+    })
   }
 
   getAttachedSession(pageId: number): ProtocolApi | null {
@@ -256,7 +302,8 @@ export class PageManager {
       throw new Error(`Tab ${tabId} not found after creation`)
     }
 
-    const pageId = this.nextPageId++
+    // A phone may load the address in a page that was open: that page keeps its id.
+    const pageId = this.findByTarget(tab.targetId)?.pageId ?? this.nextPageId++
     this.pages.set(pageId, pageInfoFromProtocol(pageId, tab, { url }))
     return pageId
   }
@@ -304,6 +351,7 @@ export class PageManager {
     const cached = this.sessions.get(targetId)
     if (!cached || (sessionId && cached !== sessionId)) return
     this.sessions.delete(targetId)
+    this.atWork.delete(targetId)
     this.guarded.delete(cached)
     const page = this.findByTarget(targetId)
     if (page) this.signals.forget(page.pageId)
@@ -388,16 +436,6 @@ export class PageManager {
     this.sessions.set(targetId, sessionId)
     // A tab's main frame id is its target id.
     this.signals.watch(pageId, session, targetId)
-    // Agent tabs open in the background, where Chromium throttles layout,
-    // hit-testing and timers, so clicks and fills waited seconds for an
-    // answer. Focus emulation lets them run at full speed. Only tabs the agent
-    // opened: a user's own tab keeps its real focus state.
-    const tabId = this.pages.get(pageId)?.tabId
-    if (tabId !== undefined && this.agentTabs.has(tabId)) {
-      await session.Emulation.setFocusEmulationEnabled({ enabled: true }).catch(
-        () => undefined,
-      )
-    }
     await this.hooks.onSessionAttached?.(session, pageId, sessionId)
     return sessionId
   }

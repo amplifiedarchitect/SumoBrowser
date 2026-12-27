@@ -13,7 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { openThreadTab } from '@/lib/sumo/running-conversations'
+import { openThread } from '@/lib/sumo/running-conversations'
 import type { HistoryConversation } from './types'
 
 dayjs.extend(relativeTime)
@@ -24,7 +24,7 @@ export interface ConversationItemProps {
   isActive: boolean
   /** Sumo: its turn is running now (a blue dot). */
   isRunning?: boolean
-  /** Sumo: the tabs its panels are in; opening it brings the first up. */
+  /** Sumo: the tabs it works or worked in; opening it brings the first up. */
   tabIds?: number[]
 }
 
@@ -54,11 +54,9 @@ export const ConversationItem: FC<ConversationItemProps> = ({
     <>
       <Link
         to={`/?conversationId=${conversation.id}`}
-        // Sumo: a running thread also brings up the tab it works in,
-        // with its panel attached to the live turn.
-        onClick={() => {
-          if (isRunning && tabIds.length > 0) void openThreadTab(tabIds)
-        }}
+        // Sumo: a thread also brings up the tab it works in, or
+        // worked in while that is open, with its panel on the thread.
+        onClick={() => void openThread(conversation.id, tabIds)}
         className={`group flex w-full items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted/50 ${
           isActive ? 'bg-muted/70' : ''
         }`}

@@ -435,6 +435,7 @@ func (h *Helper) handleUnpair(w http.ResponseWriter, _ *http.Request) {
 
 // Unpair forgets the pairing: state.bin and tor's client key.
 func (h *Helper) Unpair() error {
+	h.forget() // a check that waits for its turn finds nothing to check
 	h.mu.Lock()
 	if h.cancelOp != nil {
 		h.cancelOp()
@@ -442,15 +443,19 @@ func (h *Helper) Unpair() error {
 	h.mu.Unlock()
 	_, done := h.beginOp(h.ctx)
 	defer done()
-	h.mu.Lock()
-	h.st, h.reachable, h.lastErr = nil, false, ""
-	h.mu.Unlock()
+	h.forget() // what the operation in between has set
 	if err := os.Remove(h.statePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	h.setKey("", "")
 	log.Printf("unpaired")
 	return nil
+}
+
+func (h *Helper) forget() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.st, h.reachable, h.lastErr = nil, false, ""
 }
 
 func (h *Helper) handleQuit(w http.ResponseWriter, _ *http.Request) {

@@ -101,6 +101,31 @@ describe('ConversationTabGroups', () => {
     expect(groups.isUnlinked('conversation-4', 101)).toBe(false)
   })
 
+  it("a panel in another tab changes only its own links, never the run's tabs", async () => {
+    const fixture = browserFixture()
+    const groups = new ConversationTabGroups(fixture.session)
+    const run = activeRun('two-panels', { homeTabIds: [900] })
+    await groups.placementFor(run)
+    groups.setLinkedTabs('two-panels', [900, 101], [900])
+    await eventually(() =>
+      expect(fixture.groups[0]?.tabIds).toEqual([900, 101]),
+    )
+
+    // The panel of tab 501, where the user opened the chat from history, links 102.
+    groups.setLinkedTabs('two-panels', [501, 102], [501])
+    await eventually(() =>
+      expect(fixture.groups[0]?.tabIds).toEqual([900, 101, 102]),
+    )
+    expect(groups.isUnlinked('two-panels', 900)).toBe(false)
+    expect(groups.isUnlinked('two-panels', 101)).toBe(false)
+
+    groups.setLinkedTabs('two-panels', [501], [501, 102])
+    await eventually(() =>
+      expect(fixture.groups[0]?.tabIds).toEqual([900, 101]),
+    )
+    expect(groups.isUnlinked('two-panels', 102)).toBe(true)
+  })
+
   it('a tab opened by hand leaves the group; a tab the run opened during a step stays', async () => {
     const fixture = browserFixture()
     const groups = new ConversationTabGroups(fixture.session)
@@ -277,6 +302,39 @@ describe('ConversationTabGroups', () => {
     expect(fixture.groups[0]?.tabIds).toEqual([900])
   })
 
+  it("finds a conversation's tabs again when its group came back with new ids", async () => {
+    const fixture = browserFixture()
+    const titles = memoryGroupTitles()
+    const before = new ConversationTabGroups(fixture.session, titles)
+    await before.placementFor(activeRun('kept', { homeTabIds: [900] }))
+    expect(await before.groupTabs('kept')).toEqual([900])
+    expect(await before.groupTabs('never-ran')).toEqual([])
+
+    // Sumo restarted, or the user reopened the closed group.
+    const group = fixture.groups[0]
+    if (!group) throw new Error('Expected the group')
+    group.groupId = 'group-restored'
+    group.tabIds = [101, 102]
+    const after = new ConversationTabGroups(fixture.session, titles)
+    expect(await after.groupTabs('kept')).toEqual([101, 102])
+    expect(await before.groupTabs('kept')).toEqual([101, 102])
+
+    fixture.groups.length = 0
+    expect(await after.groupTabs('kept')).toEqual([])
+  })
+
+  it('a restored group belongs to the newest conversation of its title', async () => {
+    const fixture = browserFixture()
+    const titles = memoryGroupTitles()
+    titles.set('older', 'sumo/research')
+    const before = new ConversationTabGroups(fixture.session, titles)
+    await before.placementFor(activeRun('newer', { homeTabIds: [900] }))
+
+    const after = new ConversationTabGroups(fixture.session, titles)
+    expect(await after.groupTabs('older')).toEqual([])
+    expect(await after.groupTabs('newer')).toEqual([900])
+  })
+
   it('a new conversation gets its own group', async () => {
     const fixture = browserFixture()
     const groups = new ConversationTabGroups(fixture.session)
@@ -302,6 +360,7 @@ function activeRun(
     linkedTabIds: [],
     signal: new AbortController().signal,
     associateTabs: () => true,
+    notePage: () => undefined,
     ...overrides,
   }
 }

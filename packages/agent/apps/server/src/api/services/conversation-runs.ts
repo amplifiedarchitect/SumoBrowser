@@ -98,6 +98,8 @@ export interface ActiveConversationRun {
   readonly signal: AbortSignal
   /** Binds tabs created by this run and requests their initial panel open. */
   associateTabs(tabIds: readonly number[]): boolean
+  /** Tells the run's chat the address of the page it works in (`data-run-page`). */
+  notePage(url: string): void
 }
 
 export interface ConversationRunActivity {
@@ -140,9 +142,17 @@ interface ConversationRunRecord {
    * not tabs the agent opened). Closing one asks first, then stops the run.
    */
   homeTabs: Set<number>
+  /** The page its chat was last told of. */
+  page?: string
   /** Sumo: tabs linked in the assistant window when it was sent. */
   linkedTabIds: readonly number[]
 }
+
+/** What a tab's panel shows: a run, or a thread from before a restart. */
+type PanelOwner = Pick<
+  ConversationRunRecord,
+  'conversationId' | 'runId' | 'status' | 'homeTabs'
+>
 
 interface PanelAssignmentsSubscriber {
   controller: ReadableStreamDefaultController<ConversationPanelAssignments>
@@ -186,7 +196,7 @@ export class ConversationRunNotFoundError extends Error {
  */
 export class ConversationRuns {
   private readonly runs = new Map<string, ConversationRunRecord>()
-  private readonly panelByTab = new Map<number, ConversationRunRecord>()
+  private readonly panelByTab = new Map<number, PanelOwner>()
   private readonly autoOpenByTab = new Map<number, string>()
   private readonly panelSubscribers = new Set<PanelAssignmentsSubscriber>()
   /**
@@ -360,6 +370,11 @@ export class ConversationRuns {
       linkedTabIds: record.linkedTabIds,
       signal: record.abortController.signal,
       associateTabs: (tabIds) => this.associateTabs(record, tabIds),
+      notePage: (url) => {
+        if (record.status !== 'running' || record.page === url) return
+        record.page = url
+        this.publish(record, pageChunk(record, url))
+      },
     }
   }
 
@@ -421,19 +436,19 @@ export class ConversationRuns {
 
   async delete(conversationId: string): Promise<boolean> {
     const record = this.runs.get(conversationId)
-    if (!record) return false
     // Prevent a replacement turn until late stream construction has unwound.
-    record.deleting = true
+    if (record) record.deleting = true
     // Retire routing before waiting for provider cancellation. Panels must not
     // reattach to a conversation while its asynchronous teardown is unwinding.
     let panelsChanged = false
     for (const [tabId, owner] of this.panelByTab) {
-      if (owner !== record) continue
+      if (owner.conversationId !== conversationId) continue
       this.panelByTab.delete(tabId)
       this.autoOpenByTab.delete(tabId)
       panelsChanged = true
     }
     if (panelsChanged) this.publishPanelAssignments()
+    if (!record) return false
     if (record.status === 'running') await this.stop(conversationId)
     await record.finished
     if (this.runs.get(conversationId) !== record) return false
@@ -534,6 +549,24 @@ export class ConversationRuns {
     }
     if (changed) this.publishPanelAssignments()
     return true
+  }
+
+  /**
+   * A conversation's tabs, found again after a restart: their panels show its
+   * thread. A tab that shows another conversation keeps it.
+   */
+  restorePanels(conversationId: string, tabIds: readonly number[]): void {
+    const run = this.runs.get(conversationId)
+    if (run && (!run.panelsVisible || run.deleting)) return
+    const owner: PanelOwner = run ?? {
+      conversationId,
+      runId: crypto.randomUUID(),
+      status: 'completed',
+      homeTabs: new Set(),
+    }
+    const free = tabIds.filter((tabId) => !this.panelByTab.has(tabId))
+    for (const tabId of free) this.panelByTab.set(tabId, owner)
+    if (free.length > 0) this.publishPanelAssignments()
   }
 
   removePanelTab(tabId: number): void {
@@ -773,6 +806,15 @@ function steerChunk(
     ...(step !== undefined ? { step } : {}),
   }
   return { type: 'data-steer', id: note.id, data } as UIMessageChunk
+}
+
+function pageChunk(record: ConversationRunRecord, url: string): UIMessageChunk {
+  return {
+    type: 'data-run-page',
+    id: `page-${record.runId}`,
+    data: { url },
+    transient: true,
+  } as UIMessageChunk
 }
 
 function stuckChunk(

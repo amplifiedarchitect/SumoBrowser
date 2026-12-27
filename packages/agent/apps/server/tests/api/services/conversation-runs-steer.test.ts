@@ -251,4 +251,34 @@ describe('A3: closing the tab a running chat was sent from', () => {
     expect(aborted).toBe(true)
     expect(runs.getSnapshot('c4')?.status).toBe('aborted')
   })
+
+  it('tells the chat the page the run works in, once per page', async () => {
+    const runs = new ConversationRuns()
+    let source!: ReadableStreamDefaultController<UIMessageChunk>
+    await runs.start({
+      conversationId: 'c1',
+      messages: [],
+      createStream: async () =>
+        new ReadableStream<UIMessageChunk>({
+          start: (controller) => {
+            source = controller
+          },
+        }),
+    })
+    const run = runs.activeRun('c1')
+    run?.notePage('https://a.example/')
+    run?.notePage('https://a.example/')
+    run?.notePage('https://b.example/')
+    const view = runs.subscribe('c1').getReader()
+    const seen: unknown[] = []
+    while (seen.length < 2) {
+      const { value } = await view.read()
+      if (value?.type === 'data-run-page') seen.push(value.data)
+    }
+    expect(seen).toEqual([
+      { url: 'https://a.example/' },
+      { url: 'https://b.example/' },
+    ])
+    source.close()
+  })
 })

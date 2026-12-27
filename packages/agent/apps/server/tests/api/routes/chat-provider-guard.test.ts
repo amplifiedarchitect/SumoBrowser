@@ -52,6 +52,20 @@ function chatBody(extra: Record<string, unknown> = {}) {
   })
 }
 
+it("finds a conversation's open tabs after a restart", async () => {
+  const id = '00000000-0000-4000-8000-000000000003'
+  const app = createChatRoutes({
+    browser: { isCdpConnected: () => false } as never,
+    browserMcp: {
+      runGroupTabs: async (asked: string) => (asked === id ? [41, 42] : []),
+    } as never,
+    serverPort: 32123,
+    providerStore,
+  })
+  const found = await app.request(`/${id}/find-tabs`, { method: 'POST' })
+  expect(await found.json()).toEqual({ tabIds: [41, 42] })
+})
+
 /**
  * A sumo chat request is deliberately allowed without the app-origin
  * check, because it normally carries its own credentials. Naming a stored

@@ -133,6 +133,51 @@ describe('ConversationRuns', () => {
     await runs.stop('new')
   })
 
+  it("shows a conversation's thread in its tabs found again after a restart", async () => {
+    const runs = new ConversationRuns()
+    await runs.start({
+      conversationId: 'other',
+      messages: [],
+      panelTabIds: [7],
+      createStream: () => new ReadableStream(),
+    })
+    runs.restorePanels('kept', [7, 20, 21])
+    expect(
+      (await currentPanelAssignments(runs)).assignments.map((a) => [
+        a.tabId,
+        a.conversationId,
+        a.status,
+        a.autoOpenId,
+      ]),
+    ).toEqual([
+      [7, 'other', 'running', undefined],
+      [20, 'kept', 'completed', undefined],
+      [21, 'kept', 'completed', undefined],
+    ])
+
+    // Its next turn takes over those tabs; closing one never stops it.
+    const next = controlledSource()
+    await runs.start({
+      conversationId: 'kept',
+      messages: [],
+      createStream: () => next.stream,
+    })
+    runs.removePanelTab(21)
+    expect(
+      (await currentPanelAssignments(runs)).assignments.map((a) => a.status),
+    ).toEqual(['running', 'running'])
+    next.close()
+    await collect(runs.subscribe('kept'))
+
+    // A chat with no run on this server leaves its tabs when it is deleted.
+    runs.restorePanels('idle', [30])
+    expect(await runs.delete('idle')).toBe(false)
+    expect(
+      (await currentPanelAssignments(runs)).assignments.map((a) => a.tabId),
+    ).toEqual([7, 20])
+    await runs.stop('other')
+  })
+
   it('retires mappings immediately while provider preparation is still unwinding', async () => {
     let release!: (stream: ReadableStream<UIMessageChunk>) => void
     const runs = new ConversationRuns()

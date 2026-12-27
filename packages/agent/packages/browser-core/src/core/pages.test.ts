@@ -45,6 +45,24 @@ describe('PageManager', () => {
     expect(await creating).toBe(1)
   })
 
+  it('keeps the id of a page that a phone loads the new address in', async () => {
+    const cdp = {
+      Browser: {
+        createTab: async () => ({ tab: tab('own', 'https://two.example') }),
+        getTabInfo: async () => ({ tab: tab('own', 'https://two.example') }),
+      },
+      connectionEpoch: () => 1,
+      isConnected: () => true,
+    } as unknown as CdpConnection
+    const pages = new PageManager(cdp)
+
+    const first = await pages.newPage('https://one.example')
+    const second = await pages.newPage('https://two.example')
+
+    expect(second).toBe(first)
+    expect(pages.getInfo(first)?.url).toBe('https://two.example')
+  })
+
   it('projects protocol tabs into the owned page model', async () => {
     const getTabsCalls: unknown[][] = []
     const cdp = {
