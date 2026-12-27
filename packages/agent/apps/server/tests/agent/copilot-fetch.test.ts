@@ -47,6 +47,91 @@ function parseDataUrl(dataUrl: string) {
   return { mime, buffer: Buffer.from(b64, 'base64') }
 }
 
+/** Answers with these statuses in turn; notes how long was waited. */
+function limited(statuses: number[], headers?: Record<string, string>) {
+  const waits: number[] = []
+  let sent = 0
+  const original = globalThis.fetch
+  globalThis.fetch = (async () => {
+    const status = statuses[Math.min(sent++, statuses.length - 1)]
+    return new Response('{}', { status, headers })
+  }) as unknown as typeof fetch
+  return {
+    waits,
+    sent: () => sent,
+    copilot: createCopilotFetch(async (ms) => {
+      waits.push(ms)
+    }),
+    restore: () => {
+      globalThis.fetch = original
+    },
+  }
+}
+
+describe('a rate limit at GitHub Copilot', () => {
+  it('is waited out, and the task goes on', async () => {
+    const run = limited([429, 429, 200])
+    try {
+      const response = await run.copilot('https://api.githubcopilot.com/x')
+      assert.strictEqual(response.status, 200)
+      assert.deepStrictEqual(run.waits, [5_000, 10_000])
+    } finally {
+      run.restore()
+    }
+  })
+
+  it('waits as long as GitHub asks', async () => {
+    const run = limited([429, 200], { 'retry-after': '42' })
+    try {
+      await run.copilot('https://api.githubcopilot.com/x')
+      assert.deepStrictEqual(run.waits, [42_000])
+    } finally {
+      run.restore()
+    }
+  })
+
+  it('is reported at once when it lasts longer than a minute and a half', async () => {
+    const run = limited([429], { 'retry-after': '3600' })
+    try {
+      const response = await run.copilot('https://api.githubcopilot.com/x')
+      assert.strictEqual(response.status, 429)
+      assert.deepStrictEqual(run.waits, [])
+    } finally {
+      run.restore()
+    }
+  })
+
+  it('that does not clear is waited for once, not at every try of the SDK', async () => {
+    const run = limited([429])
+    try {
+      for (let i = 0; i < 3; i++) {
+        const response = await run.copilot('https://api.githubcopilot.com/x')
+        assert.strictEqual(response.status, 429)
+      }
+      assert.deepStrictEqual(run.waits, [5_000, 10_000, 20_000, 30_000])
+      assert.strictEqual(run.sent(), 7)
+    } finally {
+      run.restore()
+    }
+  })
+
+  it('stops waiting when the user presses Stop', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response('{}', { status: 429 })) as unknown as typeof fetch
+    try {
+      const stop = new AbortController()
+      const sent = createCopilotFetch()('https://api.githubcopilot.com/x', {
+        signal: stop.signal,
+      })
+      setTimeout(() => stop.abort(), 20)
+      await assert.rejects(sent, { name: 'AbortError' })
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+})
+
 describe('createCopilotFetch', () => {
   it('sets Copilot headers on every request', async () => {
     const copilotFetch = createCopilotFetch()

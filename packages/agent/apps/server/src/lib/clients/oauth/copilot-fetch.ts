@@ -6,6 +6,7 @@
  * Custom fetch wrapper for GitHub Copilot API requests.
  * Injects required Copilot headers and resizes images following
  * VS Code's algorithm (max 2048px longest side, 768px shortest side).
+ * Waits out a short rate limit, so a task goes on instead of ending.
  */
 
 import { Jimp } from 'jimp'
@@ -14,7 +15,36 @@ import { logger } from '../../logger'
 const MAX_LONG_SIDE = 2048
 const MAX_SHORT_SIDE = 768
 
-export function createCopilotFetch() {
+/** GitHub counts requests by the minute: these waits outlast one. */
+const LIMIT_WAITS_MS = [5_000, 10_000, 20_000, 30_000]
+const LONGEST_WAIT_MS = 90_000
+
+export function createCopilotFetch(wait: Wait = pause) {
+  let gaveUpAt = Number.NEGATIVE_INFINITY
+
+  /** Sends until GitHub takes it, or the limit is not one to wait for. */
+  const sendPastLimit = async (
+    send: () => Promise<Response>,
+    signal?: AbortSignal | null,
+  ): Promise<Response> => {
+    let left = LONGEST_WAIT_MS
+    for (let attempt = 0; ; attempt++) {
+      const response = await send()
+      if (response.status !== 429) return response
+      // The SDK sends a refused request again by itself: it has waited already.
+      if (Date.now() - gaveUpAt < LONGEST_WAIT_MS) return response
+      const ms = askedWait(response) ?? LIMIT_WAITS_MS[attempt]
+      if (ms === undefined || ms > left) {
+        gaveUpAt = Date.now()
+        return response
+      }
+      left -= ms
+      logger.info('GitHub Copilot is limiting requests: waiting', { ms })
+      await response.body?.cancel().catch(() => undefined)
+      await wait(ms, signal)
+    }
+  }
+
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers as HeadersInit)
 
@@ -35,8 +65,35 @@ export function createCopilotFetch() {
       }
     }
 
-    return fetch(input, { ...init, headers, body })
+    return sendPastLimit(
+      () => fetch(input, { ...init, headers, body }),
+      init?.signal,
+    )
   }
+}
+
+type Wait = (ms: number, signal?: AbortSignal | null) => Promise<void>
+
+/** Ends early, with the abort's error, when the user presses Stop. */
+function pause(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const stop = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', stop, { once: true })
+  })
+}
+
+/** The wait the response asks for, in milliseconds. */
+function askedWait(response: Response): number | undefined {
+  const seconds = Number(response.headers.get('retry-after') ?? Number.NaN)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined
 }
 
 function hasImageContent(body: Record<string, unknown>): boolean {

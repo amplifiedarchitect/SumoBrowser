@@ -65,7 +65,7 @@ describe('chat stream error propagation', () => {
 
     const envelope = parseChatErrorEnvelope(errorText as string)
     expect(envelope?.code).toBe('rate_limited')
-    expect(envelope?.message).toBe('Too many requests')
+    expect(envelope?.message).toStartWith('Too many requests in a short time.')
     expect(envelope?.retryable).toBe(true)
     expect(envelope?.statusCode).toBe(429)
     expect(envelope?.provider).toBe('openrouter')

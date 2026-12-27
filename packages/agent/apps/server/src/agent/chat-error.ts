@@ -198,8 +198,10 @@ function fromApiCallError(
         code: 'rate_limited',
         title: 'Rate limited',
         message: safeMessage(
-          error.message,
-          'The provider is rate limiting requests. Wait a moment and try again.',
+          /^too many requests\.?$/i.test(error.message.trim())
+            ? ''
+            : error.message,
+          'Too many requests in a short time. Wait a minute and try again, or choose another model.',
         ),
         retryable: true,
         retryAfterSeconds: retryAfterSeconds(error),

@@ -64,6 +64,8 @@ features:
       - chrome/common/chrome_constants.cc
       # Names a Mac shows: the web apps folder, the AppleScript suite, the first-run settings file
       - chrome/browser/mac/initial_prefs.mm
+      # Opened from its disk image, an installed Sumo comes up instead of a second one
+      - chrome/browser/mac/install_from_dmg.mm
       - chrome/browser/ui/cocoa/applescript/scripting.sdef
       - chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
       - chrome/tools/build/mac/infoplist_strings_util.cc

@@ -42,6 +42,17 @@ describe('toChatError', () => {
     expect(error.retryable).toBe(true)
   })
 
+  it('says what to do when the provider only says "Too Many Requests"', () => {
+    const error = toChatError(
+      apiCallError({ message: 'Too Many Requests', statusCode: 429 }),
+      { provider: 'github-copilot' },
+    )
+
+    expect(error.message).toBe(
+      'Too many requests in a short time. Wait a minute and try again, or choose another model.',
+    )
+  })
+
   it('reads Retry-After off the response headers', () => {
     const error = toChatError(
       apiCallError({

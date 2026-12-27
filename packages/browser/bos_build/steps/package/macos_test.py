@@ -86,10 +86,9 @@ class MacOSDmgLayoutTest(unittest.TestCase):
             self.assertTrue(capture["hidpi"])
             settings = capture["settings"]
             self.assertIn('format = "UDBZ"', settings)
-            self.assertIn('"Applications": "/Applications"', settings)
+            self.assertNotIn("Applications", settings)
             self.assertIn("'Sumo Dev.app'", settings)
-            self.assertIn("(165, 190)", settings)
-            self.assertIn("(475, 190)", settings)
+            self.assertIn("(320, 190)", settings)
 
     def test_create_dmg_without_appearance_uses_pkg_dmg(self):
         with tempfile.TemporaryDirectory() as tmp:

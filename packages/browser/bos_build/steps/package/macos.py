@@ -23,15 +23,13 @@ from ..sign.macos import get_macos_keychain_path
 class DmgAppearance:
     """Resolved art and layout for a laid-out install DMG.
 
-    Icon positions are the centers Finder shows them at, in the window's
-    640x420 point space, and must line up with the arrow drawn into the
-    background art (see resources/<product>/dmg-assets/README.md).
+    The icon's position is the center Finder shows it at, in the window's
+    640x420 point space.
     """
 
     background: Path  # 1x PNG; dmgbuild picks up a sibling <name>@2x.png for Retina
     volume_icon: Optional[Path] = None  # .icns for the mounted volume, or None
-    app_icon_pos: tuple = (165, 190)
-    apps_icon_pos: tuple = (475, 190)
+    app_icon_pos: tuple = (320, 190)
     window_rect: tuple = ((200, 120), (640, 420))
     icon_size: int = 128
     text_size: int = 13
@@ -77,7 +75,7 @@ class MacOSPackageModule(Step):
         pkg_dmg_path = ctx.get_pkg_dmg_path()
         appearance = resolve_dmg_appearance(ctx)
         if appearance:
-            log_info("  Using laid-out install window (drag to Applications)")
+            log_info("  Using laid-out install window (a double-click installs)")
         else:
             log_info("  Using plain disk image (no DMG art for this product)")
 
@@ -201,10 +199,10 @@ def create_dmg_with_layout(
     volume_name: str,
     appearance: DmgAppearance,
 ) -> bool:
-    """Lay out a branded install DMG (background + icon positions) via dmgbuild.
+    """Lay out a branded install DMG (background + icon position) via dmgbuild.
 
-    The app icon and the Applications alias are placed over the background art,
-    the window size and icon view options are baked into the image's .DS_Store,
+    Only the app's icon is in it: opened from the image, the app installs itself.
+    The window size and icon view options are baked into the image's .DS_Store,
     and the format stays UDBZ to match the plain path. No Finder is involved, so
     this runs headless in CI.
     """
@@ -227,10 +225,8 @@ def create_dmg_with_layout(
     lines += [
         'format = "UDBZ"',
         "files = [app_path]",
-        'symlinks = {"Applications": "/Applications"}',
         "icon_locations = {",
         f"    icon_name: {tuple(appearance.app_icon_pos)!r},",
-        f'    "Applications": {tuple(appearance.apps_icon_pos)!r},',
         "}",
         f"window_rect = {appearance.window_rect!r}",
         'default_view = "icon-view"',
