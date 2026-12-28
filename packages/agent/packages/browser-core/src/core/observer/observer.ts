@@ -7,6 +7,7 @@ import {
 } from '../batch'
 import type { FrameId } from '../connection'
 import type { PageManager } from '../pages'
+import type { SeenLinks } from '../seen-links'
 import { diffSnapshotObservations, type SnapshotDiff } from '../snapshot/diff'
 import { type DocumentId, RefMap } from '../snapshot/refs'
 import { renderSnapshot } from '../snapshot/render'
@@ -76,6 +77,7 @@ export class Observer {
     private readonly pages: PageManager,
     private readonly frames: FrameRegistry,
     private readonly pageId: number,
+    private readonly links?: SeenLinks,
   ) {}
 
   async snapshot(): Promise<SnapshotResult> {
@@ -290,6 +292,7 @@ export class Observer {
       documentId,
       baseDepth,
       cursorHits,
+      onLink: (link) => this.links?.note(link),
     })
     if (iframes.length === 0 || baseDepth >= MAX_FRAME_DEPTH) return text
     if (frames) frames.stitched = true

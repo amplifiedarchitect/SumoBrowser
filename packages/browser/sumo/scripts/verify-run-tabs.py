@@ -72,7 +72,7 @@ def check(name, ok, detail=""):
 # --- the replay model: each case's steps; a held step waits for the test -------------------------------
 class Replay:
     def __init__(self):
-        self.cases = {}  # name -> [(call or None, hold)]
+        self.cases = {}  # name -> [(call, an answer's words, or None for "Done."; hold)]
         self.reached = {}  # (case, step) -> Event: the run asked the model for this step
         self.release = {}  # (case, step) -> Event: the test lets the step go
         self.results = {}  # case -> [tool result texts]
@@ -135,13 +135,15 @@ class Replay:
 
             def _reply(self, call, stream):
                 usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+                words = call if isinstance(call, str) else "Done."
+                call = None if isinstance(call, str) else call
                 if call:
                     name, args = call
                     tool_call = {"index": 0, "id": f"call_{time.time_ns()}", "type": "function",
                                  "function": {"name": name, "arguments": json.dumps(args)}}
                     delta, finish = {"role": "assistant", "content": None, "tool_calls": [tool_call]}, "tool_calls"
                 else:
-                    delta, finish = {"role": "assistant", "content": "Done."}, "stop"
+                    delta, finish = {"role": "assistant", "content": words}, "stop"
                 if not stream:
                     msg = {"role": "assistant", "content": delta.get("content")}
                     if call:

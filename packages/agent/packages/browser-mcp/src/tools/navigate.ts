@@ -22,7 +22,8 @@ export const navigate = defineTool({
       case 'url':
         if (!args.url)
           return errorResult('navigate: url is required for action="url".')
-        await nav.goto(args.url)
+        // A link copied from a snapshot that showed its address cut.
+        await nav.goto(ctx.session.links?.whole(args.url) ?? args.url)
         break
       case 'back':
         await nav.back()

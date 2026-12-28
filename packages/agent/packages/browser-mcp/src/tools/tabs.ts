@@ -49,7 +49,10 @@ export const tabs = defineTool({
       }
       case 'new': {
         const page = await ctx.session.pages.newPage(
-          args.url ?? 'about:blank',
+          // A link copied from a snapshot that showed its address cut.
+          (args.url && ctx.session.links?.whole(args.url)) ??
+            args.url ??
+            'about:blank',
           {
             background: args.background,
             windowId: ctx.defaultWindowId,

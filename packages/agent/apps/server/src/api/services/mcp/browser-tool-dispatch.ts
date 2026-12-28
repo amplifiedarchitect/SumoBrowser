@@ -70,6 +70,8 @@ export interface BrowserToolConsent {
   check(call: BrowserToolCall): Promise<ToolResult | null>
   /** For run's own page opens: a refusal text, or undefined to go. */
   openUrlCheck?: (url: string) => string | undefined
+  /** Whether typing and clicks go at a person's pace now (Social media mode). */
+  humanInput?: () => boolean
 }
 
 export interface BrowserToolEffectContext {
@@ -230,6 +232,7 @@ async function executeBrowserTool(call: BrowserToolCall): Promise<ToolResult> {
       ...(call.consent?.openUrlCheck && {
         openUrlCheck: call.consent.openUrlCheck,
       }),
+      ...(call.consent?.humanInput?.() && { humanInput: true }),
     }),
   )
 }

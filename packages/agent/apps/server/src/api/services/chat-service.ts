@@ -1125,6 +1125,7 @@ export class ChatService {
         onPhone: this.deps.deviceId !== undefined,
         handOff: this.handOffFor(agentConfig.conversationId),
         toolPolicy: this.toolPolicyFor(agentConfig.conversationId),
+        seenLinks: this.deps.browser.session?.links,
       })
       return { agent, browserToolLease }
     } catch (error) {

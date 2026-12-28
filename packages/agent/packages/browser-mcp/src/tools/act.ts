@@ -89,7 +89,10 @@ export const act = defineTool({
     destructiveHint: true,
   },
   handler: async (args, ctx, response) => {
-    const input = ctx.session.input(args.page)
+    const input = ctx.session.input(
+      args.page,
+      ctx.humanInput ? { signal: ctx.signal } : undefined,
+    )
     const signals = pageSignals(ctx.session)
     if (args.kind === 'dialog_accept' || args.kind === 'dialog_dismiss') {
       if (signals && !signals.dialog(args.page)) {

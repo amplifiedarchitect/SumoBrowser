@@ -1,4 +1,5 @@
 import type { ProtocolApi } from '@sumo/cdp-protocol/protocol-api'
+import { remoteBatch } from '../batch'
 import type { Observer } from '../observer/observer'
 import type { PageManager } from '../pages'
 import {
@@ -17,6 +18,14 @@ import {
   resolveElement,
   scrollIntoView,
 } from './geometry'
+import {
+  type HumanPace,
+  humanClear,
+  humanClick,
+  humanMove,
+  humanPress,
+  humanType,
+} from './human'
 import { clearField, pressCombo, typeText } from './keyboard'
 import {
   dispatchClick,
@@ -104,6 +113,12 @@ async function readCheckState(
   return (state as CheckState | null | undefined) ?? null
 }
 
+/** A person's hand on one page: how fast it goes, and where its mouse is. */
+export interface Hand {
+  pace: HumanPace
+  mouse: { at?: Point }
+}
+
 /**
  * The action layer over a page's refs. Mouse/scroll dispatch on the element's (frame) session
  * in that session's coordinates; keyboard dispatches on the page session against whatever the
@@ -114,6 +129,8 @@ export class Input {
     private readonly observer: Observer,
     private readonly pages: PageManager,
     private readonly pageId: number,
+    /** Set: input at a point, typing and keys go at a person's pace (human.ts). */
+    private readonly hand?: Hand,
   ) {}
 
   async click(ref: string, opts: ClickOptions = {}): Promise<void> {
@@ -139,6 +156,14 @@ export class Input {
   }
 
   async clickAt(x: number, y: number, opts: ClickOptions = {}): Promise<void> {
+    if (this.hand) {
+      return this.handClick(
+        this.hand,
+        { x, y },
+        mouseButton(opts.button),
+        opts.clickCount ?? 1,
+      )
+    }
     await this.withPageSessionRetry((session) =>
       dispatchClick(
         session,
@@ -152,6 +177,7 @@ export class Input {
   }
 
   async hoverAt(x: number, y: number): Promise<void> {
+    if (this.hand) return this.handMove(this.hand, { x, y })
     await this.withPageSessionRetry((session) => dispatchHover(session, x, y))
   }
 
@@ -161,6 +187,13 @@ export class Input {
     text: string,
     clear = false,
   ): Promise<void> {
+    if (this.hand) {
+      const { pace } = this.hand
+      await this.handClick(this.hand, { x, y }, 'left', 1)
+      const session = await this.pageSession()
+      if (clear) await humanClear(session, pace)
+      return humanType(session, text, pace)
+    }
     await this.withPageSessionRetry(async (session) => {
       await dispatchClick(session, x, y, 'left', 1, 0)
       if (clear) await clearField(session)
@@ -172,9 +205,39 @@ export class Input {
     from: { x: number; y: number },
     to: { x: number; y: number },
   ): Promise<void> {
+    if (this.hand) {
+      const { pace, mouse } = this.hand
+      await this.handMove(this.hand, from)
+      await dispatchDrag(await this.pageSession(), from, to, pace)
+      mouse.at = to
+      return
+    }
     await this.withPageSessionRetry((session) =>
       dispatchDrag(session, from, to),
     )
+  }
+
+  /**
+   * A click, as a person makes it. Nothing here is sent again after an error, as
+   * the fast paths are: half of it may have reached the page.
+   */
+  private async handClick(
+    { pace, mouse }: Hand,
+    at: Point,
+    button: MouseButton,
+    clickCount: number,
+  ): Promise<void> {
+    const session = await this.pageSession()
+    // A phone has no mouse to move: a finger comes down on the spot.
+    const from = remoteBatch(session) ? at : mouse.at
+    await humanClick(session, from, at, button, clickCount, pace)
+    mouse.at = at
+  }
+
+  private async handMove({ pace, mouse }: Hand, to: Point): Promise<void> {
+    const session = await this.pageSession()
+    await humanMove(session, remoteBatch(session) ? to : mouse.at, to, pace)
+    mouse.at = to
   }
 
   /**
@@ -341,10 +404,16 @@ export class Input {
   }
 
   async type(text: string): Promise<void> {
+    if (this.hand) {
+      return humanType(await this.pageSession(), text, this.hand.pace)
+    }
     await this.withPageSessionRetry((session) => typeText(session, text))
   }
 
   async press(key: string): Promise<void> {
+    if (this.hand) {
+      return humanPress(await this.pageSession(), key, this.hand.pace)
+    }
     await this.withPageSessionRetry((session) => pressCombo(session, key))
   }
 

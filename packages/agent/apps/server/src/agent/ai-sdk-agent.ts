@@ -3,6 +3,7 @@ import type {
   LanguageModelV4,
   LanguageModelV4Middleware,
 } from '@ai-sdk/provider'
+import type { SeenLinks } from '@sumo/browser-core/core/seen-links'
 import {
   type BrowserOutputFileAccess,
   createBrowserOutputFileAccess,
@@ -25,6 +26,7 @@ import type { ConfirmCommand } from '../tools/filesystem/bash'
 import { buildFilesystemToolSet } from '../tools/filesystem/build-toolset'
 import type { OpenFileInBrowser } from '../tools/filesystem/open'
 import { createReadTool } from '../tools/filesystem/read'
+import { createAnswerLinksMiddleware } from './answer-links'
 import { createCompactionPrepareStep, type StepWithUsage } from './compaction'
 import {
   buildInternalBrowserMcpSpec,
@@ -103,6 +105,8 @@ export interface AiSdkAgentConfig {
   handOff?: HandOff
   /** Sumo: the tools the user's switch allows now (Social media mode). */
   toolPolicy?: ToolPolicy
+  /** The links of the pages this chat's browser showed, for the ones in its answers. */
+  seenLinks?: SeenLinks
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -234,6 +238,9 @@ export class AiSdkAgent {
     const middleware: LanguageModelV4Middleware[] = []
     // The first entry is the outermost wrapper, so the agent loop sees the
     // synthesized native tool calls.
+    if (config.seenLinks) {
+      middleware.push(createAnswerLinksMiddleware(config.seenLinks))
+    }
     if (TEXT_TOOL_CALL_PROVIDERS.has(config.resolvedConfig.provider)) {
       middleware.push(createToolCallNormalizationMiddleware())
     }

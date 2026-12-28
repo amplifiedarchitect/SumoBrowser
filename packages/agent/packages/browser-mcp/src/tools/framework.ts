@@ -24,6 +24,8 @@ export interface ToolContext {
    * (the user's sites only); returns a refusal text, or undefined to go.
    */
   openUrlCheck?: (url: string) => string | undefined
+  /** Sumo: type, press and click at a person's pace (Social media mode). */
+  humanInput?: boolean
 }
 
 export type ContentBlock = ContentItem

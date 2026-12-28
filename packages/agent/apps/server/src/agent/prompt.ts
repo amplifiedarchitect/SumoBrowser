@@ -207,7 +207,7 @@ function getStyle(
   const hasGeneratedOutputRead = !!options?.generatedOutputReadAvailable
 
   let style = `<style>
-Be concise: 1-2 lines for status updates and confirmations, and report outcomes rather than narrating every step. Don't narrate routine tool calls; do narrate multi-step or background-tab work, since chat is the user's only window into background tabs. Run independent tool calls in parallel. For data-rich results (emails, calendar events, file contents), present the data clearly instead of over-summarizing. Link what you found: every product, price, listing, article or fact you report from a web page carries a markdown link to that exact page, as [name](https://...), so the user opens it with one tap; take the address from the tab you read, never make one up.`
+Be concise: 1-2 lines for status updates and confirmations, and report outcomes rather than narrating every step. Don't narrate routine tool calls; do narrate multi-step or background-tab work, since chat is the user's only window into background tabs. Run independent tool calls in parallel. For data-rich results (emails, calendar events, file contents), present the data clearly instead of over-summarizing. Link what you found: every product, price, listing, article or fact you report from a web page carries a markdown link to that exact page, as [name](https://...), so the user opens it with one tap. Take the address from that item's own link on the page you read (one that ends in … is cut for length: give it exactly as shown, Sumo completes it). A page of search results is never an item's link, and never make an address up.`
 
   if (!hasWorkspace && hasGeneratedOutputRead) {
     style += `

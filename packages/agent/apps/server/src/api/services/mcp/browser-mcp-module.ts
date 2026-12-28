@@ -409,6 +409,7 @@ export class BrowserMcpModule {
         if (verdict.verdict === 'refuse') return verdict.reason
         return `run opens only the sites the user is on or named. To open ${url}, use navigate: it asks the user first.`
       },
+      humanInput: () => broker.scope(conversationId).mode === 'social',
     }
   }
 }

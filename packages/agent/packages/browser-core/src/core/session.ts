@@ -1,6 +1,6 @@
 import type { ProtocolApi } from '@sumo/cdp-protocol/protocol-api'
 import type { CdpConnection } from './connection'
-import { Input } from './input/input'
+import { type Hand, Input } from './input/input'
 import { Navigation } from './navigation'
 import { FrameRegistry } from './observer/frames'
 import { Observer } from './observer/observer'
@@ -10,6 +10,7 @@ import {
   type ScreenshotCaptureOptions,
   type ScreenshotCaptureResult,
 } from './screenshot'
+import { SeenLinks } from './seen-links'
 import { WindowManager } from './windows'
 
 /** The prompts a site can raise over its page, denied while the assistant works. */
@@ -28,6 +29,9 @@ export class BrowserSession {
   readonly windows: WindowManager
   private readonly frames: FrameRegistry
   private readonly observers = new Map<number, Observer>()
+  /** The links of the pages looked at, whole. */
+  readonly links = new SeenLinks()
+  private readonly mice = new Map<number, Hand['mouse']>()
 
   constructor(
     private readonly connection: CdpConnection,
@@ -51,15 +55,24 @@ export class BrowserSession {
   observe(pageId: number): Observer {
     let observer = this.observers.get(pageId)
     if (!observer) {
-      observer = new Observer(this.pages, this.frames, pageId)
+      observer = new Observer(this.pages, this.frames, pageId, this.links)
       this.observers.set(pageId, observer)
     }
     return observer
   }
 
-  /** The action layer (click/fill/type/...) for a page, sharing its observation refs. */
-  input(pageId: number): Input {
-    return new Input(this.observe(pageId), this.pages, pageId)
+  /**
+   * The action layer (click/fill/type/...) for a page, sharing its observation refs.
+   * `human`: typing, keys and clicks at a point go at a person's pace; Stop ends them.
+   */
+  input(pageId: number, human?: { signal?: AbortSignal }): Input {
+    let hand: Hand | undefined
+    if (human) {
+      const mouse = this.mice.get(pageId) ?? {}
+      this.mice.set(pageId, mouse)
+      hand = { pace: { signal: human.signal }, mouse }
+    }
+    return new Input(this.observe(pageId), this.pages, pageId, hand)
   }
 
   /** Navigation (url/back/forward/reload) for a page. */

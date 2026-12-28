@@ -1,3 +1,4 @@
+import { CUT, MAX_URL_CHARS, type SeenLink } from '../seen-links'
 import type { AXNode } from './ax-types'
 import type { DocumentId, FrameId, RefMap } from './refs'
 import { INTERACTIVE_ROLES, ROOT_ROLES, SKIP_ROLES, VALUE_ROLES } from './roles'
@@ -31,6 +32,11 @@ export interface RenderOptions {
   documentId?: DocumentId
   /** backendNodeId → reasons, from the DOM cursor-augmentation pass. */
   cursorHits?: Map<number, CursorHit>
+  /**
+   * Told of each link with its whole address, which the line may show cut.
+   * `page`: the page it is on; empty for a child frame's, whose words are not the page's own.
+   */
+  onLink?: (link: SeenLink) => void
   /** Extra indent levels to prepend (used when splicing a child frame under its iframe line). */
   baseDepth?: number
 }
@@ -144,7 +150,10 @@ function formatLine(
   if (role === 'link') {
     const href = propVal(node, 'url')
     // Before the ref, which grep keeps at the end of a line it shortens.
-    if (href) line += ` [url=${JSON.stringify(linkUrl(href, page))}]`
+    if (href) {
+      line += ` [url=${JSON.stringify(linkUrl(href, page))}]`
+      opts.onLink?.({ name: label, href, page: page?.href ?? '' })
+    }
   }
 
   const actionable =
@@ -276,7 +285,6 @@ function isTarget(node: AXNode, opts: RenderOptions): boolean {
  * against the snapshot's url. A child frame's links stay whole: the reader does
  * not see that frame's url.
  */
-const MAX_URL_CHARS = 300
 
 function pageForPaths(nodes: AXNode[], opts: RenderOptions): URL | undefined {
   if (opts.frameId !== undefined) return undefined
@@ -293,7 +301,7 @@ function pageForPaths(nodes: AXNode[], opts: RenderOptions): URL | undefined {
 function linkUrl(href: string, page: URL | undefined): string {
   const shown = (page && samePagePath(href, page)) ?? href
   return shown.length > MAX_URL_CHARS
-    ? `${shown.slice(0, MAX_URL_CHARS)}…`
+    ? `${shown.slice(0, MAX_URL_CHARS)}${CUT}`
     : shown
 }
 

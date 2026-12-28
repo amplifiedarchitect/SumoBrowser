@@ -1,4 +1,5 @@
 import type { ProtocolApi } from '@sumo/cdp-protocol/protocol-api'
+import { type HumanPace, mousePath, type Point, pause } from './human'
 
 /*
  * A click sends its mouse events back to back and waits for them together:
@@ -65,6 +66,16 @@ export async function dispatchScroll(
 /** Mouse moves a drag takes between press and release. */
 const DRAG_STEPS = 5
 
+function evenPath(from: Point, to: Point): Point[] {
+  return Array.from({ length: DRAG_STEPS }, (_, i) => {
+    const part = (i + 1) / DRAG_STEPS
+    return {
+      x: from.x + (to.x - from.x) * part,
+      y: from.y + (to.y - from.y) * part,
+    }
+  })
+}
+
 /*
  * A drag holds the left button over several moves. Blink starts a drag only
  * from a move that reports the button down, so every move carries `buttons: 1`
@@ -77,6 +88,7 @@ export async function dispatchDrag(
   session: ProtocolApi,
   from: { x: number; y: number },
   to: { x: number; y: number },
+  pace?: HumanPace,
 ): Promise<void> {
   await Promise.all([
     session.Input.dispatchMouseEvent({
@@ -95,12 +107,9 @@ export async function dispatchDrag(
   ])
   let at = from
   try {
-    for (let step = 1; step <= DRAG_STEPS; step++) {
-      const part = step / DRAG_STEPS
-      at = {
-        x: from.x + (to.x - from.x) * part,
-        y: from.y + (to.y - from.y) * part,
-      }
+    for (const point of pace ? mousePath(from, to, pace) : evenPath(from, to)) {
+      if (pace) await pause(pace, 9, 24)
+      at = point
       await session.Input.dispatchMouseEvent({
         type: 'mouseMoved',
         x: at.x,

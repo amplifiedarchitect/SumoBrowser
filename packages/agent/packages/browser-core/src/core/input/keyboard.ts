@@ -3,6 +3,7 @@ import type { ProtocolApi } from '@sumo/cdp-protocol/protocol-api'
 
 // Meta (Cmd) on macOS, Control on everything else.
 const PLATFORM_MODIFIER = platform() === 'darwin' ? 4 : 2
+export const SELECT_ALL = platform() === 'darwin' ? 'Meta+a' : 'Control+a'
 
 export interface KeyInfo {
   code: string
@@ -232,10 +233,11 @@ function parseKeyCombo(input: string): { key: string; modifiers: string[] } {
   return { key: parts[parts.length - 1], modifiers: parts.slice(0, -1) }
 }
 
-/** Presses a key or combo like "Enter" / "Control+a" / "Meta+Shift+z". */
+/** Presses a key or combo like "Enter" / "Control+a" / "Meta+Shift+z". `hold`: how long the key stays down. */
 export async function pressCombo(
   session: ProtocolApi,
   key: string,
+  hold?: () => Promise<void>,
 ): Promise<void> {
   const parsed = parseKeyCombo(key)
   const mainKey = normalizeKey(parsed.key)
@@ -275,6 +277,16 @@ export async function pressCombo(
       windowsVirtualKeyCode: mainInfo.keyCode,
       ...(text && { text }),
     }),
+  )
+  let stopped: { error: unknown } | undefined
+  if (hold) {
+    for (const event of sent) event.catch(() => {})
+    // Stopped while a key is down: it still comes up below.
+    await hold().catch((error) => {
+      stopped = { error }
+    })
+  }
+  sent.push(
     session.Input.dispatchKeyEvent({
       type: 'keyUp',
       key: mainKey,
@@ -296,4 +308,5 @@ export async function pressCombo(
     )
   }
   await Promise.all(sent)
+  if (stopped) throw stopped.error
 }
