@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -158,6 +159,14 @@ class PublishUpdateTest(unittest.TestCase):
         (folder / f"bin/sumo_server{exe}").chmod(0o755)
         (folder / "db/migrations/0000.sql").write_text("select 1;\n")
 
+    def fake_code(self, runtime="1.3.10"):
+        folder = self.tmp / "engines/code/resources"
+        (folder / "db/migrations").mkdir(parents=True)
+        (folder / "db/migrations/0000.sql").write_text("select 1;\n")
+        (folder / "server.code.gz").write_bytes(b"packed")
+        (folder / "bun_version.txt").write_text(runtime)
+        return folder
+
     def server(self, *more, version="0.0.216"):
         run("server", "--key", str(self.key), "--site", str(self.site), "--engines", str(self.tmp / "engines"),
             "--version", version, "--min-browser", "160.5.8195.35", *more, *self.rel)
@@ -165,6 +174,7 @@ class PublishUpdateTest(unittest.TestCase):
     def test_the_engine_feed_names_one_signed_archive_per_target(self):
         self.fake_engine("windows-x64", "0.0.216", ".exe")
         self.fake_engine("linux-x64", "0.0.216")
+        self.fake_code()
         self.server()
         item = ET.parse(self.site / "server/appcast.xml").getroot().find("channel/item")
         self.assertEqual(item.find(f"{SPARKLE}version").text, "0.0.216")
@@ -183,12 +193,26 @@ class PublishUpdateTest(unittest.TestCase):
         with zipfile.ZipFile(self.assets / found["linux", "x86_64"]) as z:
             self.assertEqual({i.filename: i.external_attr >> 16 & 0o777 for i in z.infolist()},
                              {"resources/bin/sumo_server": 0o755, "resources/db/migrations/0000.sql": 0o644})
+        # The code alone, for every system: an element of its own, so an older Sumo's first enclosure stays the program.
+        code = item.find("{urn:sumo:update}code")
+        self.assertEqual(code.get("url"), self.url + "sumo-server-code-0.0.216.zip")
+        self.assertEqual(code.get("{urn:sumo:update}runtime"), "1.3.10")
+        data = (self.assets / "sumo-server-code-0.0.216.zip").read_bytes()
+        self.pub.verify(base64.b64decode(code.get(f"{SPARKLE}edSignature")), data)
+        self.assertEqual(int(code.get("length")), len(data))
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertEqual(set(z.namelist()), {"resources/server.code.gz", "resources/bun_version.txt", "resources/db/migrations/0000.sql"})
         self.assertEqual([p.name for p in self.site.rglob("*.zip")], [])
         # Each element starts its own line: the browser's reader skips one that touches the last.
         self.assertNotRegex((self.site / "server/appcast.xml").read_text(), r"</[^>]+><[^/]")
 
     def test_the_engine_feed_refuses_a_wrong_version_a_missing_part_and_a_large_archive(self):
         self.fake_engine("linux-x64", "0.0.215")
+        with self.assertRaisesRegex(SystemExit, "server.code.gz: missing"):
+            self.server("--target", "linux-x64", version="0.0.215")
+        self.fake_code()
+        with mock.patch.object(pu, "CODE_ARCHIVE_MAX", 10), self.assertRaisesRegex(SystemExit, "at most 10"):
+            self.server("--target", "linux-x64", version="0.0.215")
         with self.assertRaisesRegex(SystemExit, "is version 0.0.215, not 0.0.216"):
             self.server("--target", "linux-x64")
         with mock.patch.object(pu, "ENGINE_ARCHIVE_MAX", 10), self.assertRaisesRegex(SystemExit, "at most 10"):
@@ -223,6 +247,21 @@ class PublishUpdateTest(unittest.TestCase):
         packages = (self.site / "linux/apt/dists/stable/main/binary-amd64/Packages").read_text()
         self.assertIn(f"Filename: pool/v159.0.8154.59/{deb.name}", packages)
         self.assertFalse((self.site / "linux/apt/pool").exists())
+        # A second product joins the list, in its own folder, and the first one stays; a newer build replaces only itself.
+        live = self.tmp / "live"
+        live.write_text(packages)
+        for version in ("0.1.8", "0.1.9"):
+            (pkg / "DEBIAN" / "control").write_text(
+                f"Package: sumoserve\nVersion: {version}\nArchitecture: amd64\nMaintainer: t <t@example.org>\nDescription: test\n")
+            other = self.tmp / f"SumoServe-{version}-amd64.deb"
+            subprocess.run(["dpkg-deb", "--build", "--root-owner-group", str(pkg), str(other)], check=True, capture_output=True)
+            run("apt", "--gnupghome", str(home), "--site", str(self.tmp / "both"), "--deb", str(other), "--others", str(live),
+                "--pool", "serve", "--assets", str(self.tmp / "other-assets"), "--assets-url", f"https://example.org/download/v{version}/")
+            both = (self.tmp / "both/linux/apt/dists/stable/main/binary-amd64/Packages").read_text()
+            live.write_text(both)
+        self.assertEqual(re.findall(r"^(?:Package|Version|Filename): (.+)$", both, re.M), [
+            "sumo", "159.0.8154.59-1", f"pool/v159.0.8154.59/{deb.name}",
+            "sumoserve", "0.1.9", "pool/serve/v0.1.9/SumoServe-0.1.9-amd64.deb"])
         self.assertEqual([p.name for p in self.site.rglob("*") if p.suffix in (".deb", ".AppImage")], [])
         self.assertTrue((self.assets / deb.name).exists() and (self.assets / image.name).exists())
         sums = (self.assets / "SHA256SUMS").read_text().splitlines()
@@ -306,7 +345,9 @@ class PublishUpdateTest(unittest.TestCase):
         self.assertEqual(pu.notes_text(md),
                          "First line wrapped on.\n\nPrivate\n• Shields block ads, every site.\n"
                          "• .onion and a link.")
-        real = pu.notes_text((pu.NOTES / f"{pu.feature_version()}.md").read_text())
+        self.assertEqual(pu.store_notes(md), pu.notes_text(md))
+        self.assertEqual(pu.store_notes("# S\n\n## Release 2\n\n- New.\n\n## Release 1\n\n- Old.\n"), "• New.")
+        real = pu.store_notes((pu.NOTES / f"{pu.feature_version()}.md").read_text())
         self.assertLessEqual(len(real), pu.STORE_NOTES_MAX)
         self.assertNotIn("**", real)
         self.assertNotIn("#", real)

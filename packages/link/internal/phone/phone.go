@@ -34,8 +34,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"sumo/link/internal/tor"
 )
 
 // Config for a Helper.
@@ -66,16 +64,10 @@ type Helper struct {
 
 	ctx  context.Context // ends at Quit
 	quit context.CancelFunc
-	wg   sync.WaitGroup // the tor loop and the check loop
+	wg   sync.WaitGroup // the check loop and the browser's bridge
 
 	mu        sync.Mutex
-	st        *State    // nil: not paired; replaced, never changed in place
-	want      clientKey // the key tor should hold: the QR's during a pairing, then the phone's own
-	torOn     bool
-	tor       *tor.Process
-	socks     string
-	progress  int
-	torErr    string
+	st        *State // nil: not paired; replaced, never changed in place
 	reachable bool
 	lastErr   string
 	syncChain string // the PC's sync chain, from its last /link/info
@@ -83,12 +75,10 @@ type Helper struct {
 
 	soon chan struct{} // wakes checkLoop
 
-	opMu  sync.Mutex // one pair / check / unpair at a time
-	keyMu sync.Mutex // one change of tor's client keys at a time
-	held  string     // the onion the running tor holds a key for (keyMu)
+	opMu sync.Mutex // one pair / check / unpair at a time
 
-	lookMu sync.Mutex // one fresh lookup at a time
-	looked time.Time  // the last one (lookMu)
+	*sharedTor      // carries this link, and the others of a Group (group.go)
+	ownsTor    bool // tor ends with this helper
 
 	browser browserBridge // the phone's browser, for the PC's agent (browser.go)
 
@@ -97,7 +87,10 @@ type Helper struct {
 }
 
 // New loads the secret and the pairing from cfg.Dir (made at the first start).
-func New(cfg Config) (*Helper, error) {
+func New(cfg Config) (*Helper, error) { return newLink(cfg, nil) }
+
+// newLink is New with the tor that carries the link; nil: one of its own.
+func newLink(cfg Config, carrier *sharedTor) (*Helper, error) {
 	seal, err := newSeal(cfg.Key)
 	if err != nil {
 		return nil, err
@@ -114,6 +107,9 @@ func New(cfg Config) (*Helper, error) {
 	}
 	h := &Helper{cfg: cfg, secret: secret, statePath: filepath.Join(cfg.Dir, "state.bin"), seal: seal, soon: make(chan struct{}, 1)}
 	h.ctx, h.quit = context.WithCancel(context.Background())
+	if h.sharedTor = carrier; carrier == nil {
+		h.sharedTor, h.ownsTor = newTor(h.ctx, cfg, filepath.Join(cfg.Dir, "tor")), true
+	}
 	if h.st, err = loadState(h.statePath, seal); err != nil {
 		log.Printf("state.bin: %v (starting unpaired)", err)
 		h.st = nil
@@ -125,7 +121,7 @@ func New(cfg Config) (*Helper, error) {
 		log.Printf("state.json: %v", err)
 	}
 	if h.st != nil {
-		h.want = clientKey{h.st.Onion, h.st.Private}
+		h.setKey(h, h.st.Onion, h.st.Private)
 	}
 	h.dial = h.dialTor
 	h.rt = watched{h: h, RoundTripper: &http.Transport{
@@ -157,6 +153,9 @@ func (h *Helper) Run(ln net.Listener) error {
 	}
 	h.quit()
 	h.wg.Wait()
+	if h.ownsTor {
+		h.sharedTor.wg.Wait()
+	}
 	return err
 }
 
@@ -335,11 +334,12 @@ type Status struct {
 
 // Status is the helper's state now.
 func (h *Helper) Status() Status {
+	_, progress, torErr := h.torState()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := Status{Paired: h.st != nil, TorProgress: h.progress, Error: h.lastErr}
-	if h.torErr != "" {
-		s.Error = h.torErr
+	s := Status{Paired: h.st != nil, TorProgress: progress, Error: h.lastErr}
+	if torErr != "" {
+		s.Error = torErr
 	}
 	if h.st != nil {
 		s.Onion, s.DeviceID, s.LastOK, s.Reachable = h.st.Onion+".onion", h.st.DeviceID, h.st.LastOK, h.reachable
@@ -384,6 +384,9 @@ func (h *Helper) Pair(ctx context.Context, payload, name string) (*State, string
 	defer done()
 	if h.state() != nil {
 		return nil, "", http.StatusConflict, errors.New("this phone is already paired. Disconnect it first")
+	}
+	if h.linkedElsewhere(h, c.Onion) {
+		return nil, "", http.StatusConflict, ErrSamePC
 	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
@@ -447,7 +450,7 @@ func (h *Helper) Unpair() error {
 	if err := os.Remove(h.statePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	h.setKey("", "")
+	h.setKey(h, "", "")
 	log.Printf("unpaired")
 	return nil
 }
@@ -474,9 +477,8 @@ func (h *Helper) state() *State {
 
 // peer is the pairing, and whether tor can carry a request now.
 func (h *Helper) peer() (*State, bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.st, h.socks != "" && h.progress >= 100
+	socks, progress, _ := h.torState()
+	return h.state(), socks != "" && progress >= 100
 }
 
 // save writes state.bin, then makes st the pairing.

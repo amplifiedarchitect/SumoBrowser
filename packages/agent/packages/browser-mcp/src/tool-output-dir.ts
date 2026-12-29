@@ -1,20 +1,9 @@
 import { chmod, lstat, mkdir, realpath, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { PATHS } from '@sumo/shared/constants/paths'
+import { getSumoDir } from '@sumo/shared/paths/sumo-dir'
 
 export const TOOL_OUTPUT_DIR_MODE = 0o700
 export const TOOL_OUTPUT_FILE_MODE = 0o600
-
-export function getSumoDir(): string {
-  const override = process.env.SUMO_DIR?.trim()
-  if (override) return override
-  const dirName =
-    process.env.NODE_ENV === 'development'
-      ? PATHS.DEV_SUMO_DIR_NAME
-      : PATHS.SUMO_DIR_NAME
-  return join(homedir(), dirName)
-}
 
 /** Returns the ready-to-use directory for large generated browser outputs. */
 export async function getToolOutputDir(): Promise<string> {

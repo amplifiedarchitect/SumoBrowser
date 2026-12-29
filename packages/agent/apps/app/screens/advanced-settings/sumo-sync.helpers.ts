@@ -1,5 +1,10 @@
 import type { SyncStatus } from '@/lib/sumo/adapter'
-import type { LinkLinked } from '@/lib/sumo/link'
+import {
+  type LinkedComputer,
+  type LinkLinked,
+  linkedComputers,
+  linkedName,
+} from '@/lib/sumo/link'
 import type { LinkSyncHandoff } from '@/lib/sumo/link-sync'
 
 export type SyncPlan =
@@ -48,6 +53,22 @@ export type LinkedSyncPlan =
   | { kind: 'on'; active: boolean }
   /** sync ended: the browser takes this profile off the other's chain */
   | { kind: 'leaving' }
+
+/** The linked computer that this one can sync with. */
+export function syncHost(
+  linked: LinkLinked | undefined,
+): LinkedComputer | undefined {
+  return linkedComputers(linked).find((computer) => computer.can_sync)
+}
+
+/** The computer that the sync goes through, in a sentence. */
+export function syncHostName(linked: LinkLinked | undefined): string {
+  const host = syncHost(linked)
+  if (!host) return 'this computer'
+  return linkedComputers(linked).length > 1
+    ? linkedName(host)
+    : 'the other computer'
+}
 
 /** The Sync part on a computer linked to another one. */
 export function linkedSyncPlan(

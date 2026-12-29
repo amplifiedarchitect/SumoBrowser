@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test'
 import type { LlmProviderConfig } from '@/lib/llm-providers/types'
-import type { LinkLinked } from '@/lib/sumo/link'
+import type { LinkedComputer, LinkLinked } from '@/lib/sumo/link'
 import type { LinkAssistant } from './link-provider'
 
 mock.module('@wxt-dev/storage', () => ({
@@ -53,16 +53,23 @@ function computer(start: {
     answer: start.answer ?? { state: 'ready', model: 'big', contextWindow: 9 },
     link: (start.link === null
       ? null
-      : { linked: true, ai_url: AI, ...start.link }) as LinkLinked | null,
+      : {
+          linked: true,
+          reachable: true,
+          ai_url: AI,
+          ...start.link,
+        }) as LinkLinked | null,
     asked: 0,
+    urls: [] as string[],
     writes: 0,
-    sync: (ask = false) =>
+    sync: (ask?: number) =>
       syncLinkProvider(
         { ask },
         {
           linked: async () => pc.link,
-          read: async () => {
+          read: async (url) => {
             pc.asked++
+            pc.urls.push(url)
             return pc.answer
           },
           list: async () => pc.rows,
@@ -101,7 +108,7 @@ describe('SumoLink as a provider', () => {
 
   it('appears with no assistant over there too, and follows when there is one', async () => {
     const pc = computer({ answer: { state: 'none' } })
-    expect((await pc.sync())?.state).toBe('none')
+    expect((await pc.sync(0))?.state).toBe('none')
     expect(pc.row()?.type).toBe('sumo-link')
     pc.answer = { state: 'ready', model: 'new' }
     await pc.sync()
@@ -114,7 +121,7 @@ describe('SumoLink as a provider', () => {
     pc.selected = 'p1'
     const { asked, writes } = pc
     await pc.sync()
-    await pc.sync(true)
+    await pc.sync(0)
     expect(pc.selected).toBe('p1')
     expect(pc.asked).toBe(asked + 1)
     expect(pc.writes).toBe(writes)
@@ -128,11 +135,11 @@ describe('SumoLink as a provider', () => {
     await pc.sync()
     expect(pc.row()).toMatchObject({ baseUrl: moved, modelId: 'big' })
     pc.answer = { state: 'ready', model: 'other' }
-    await pc.sync(true)
+    await pc.sync(0)
     expect(pc.row()?.modelId).toBe('other')
     // No answer changes nothing.
     pc.answer = { state: 'unreachable' }
-    await pc.sync(true)
+    await pc.sync(0)
     expect(pc.row()?.modelId).toBe('other')
   })
 
@@ -145,6 +152,46 @@ describe('SumoLink as a provider', () => {
     pc.link = { linked: false } as LinkLinked
     await pc.sync()
     expect(pc.rows.map((p) => p.id)).toEqual(['p1'])
+  })
+
+  it('gives each linked computer its own row, name and address', async () => {
+    const url = (n: number) => AI.replace('abab', `${n}${n}${n}${n}`)
+    const one = (id: number, over: Partial<LinkedComputer> = {}) => ({
+      id,
+      name: '',
+      state: 'connected' as const,
+      can_sync: id === 0,
+      ai_url: url(id),
+      ...over,
+    })
+    const pc = computer({ link: { computers: [one(0)] } })
+    const names = () => pc.rows.map((p) => [p.id, p.name, p.baseUrl])
+    await pc.sync()
+    pc.selected = 'p1'
+    pc.link = {
+      ...pc.link,
+      computers: [one(0), one(1, { name: 'Studio' }), one(2)],
+    } as LinkLinked
+    await pc.sync(1)
+    expect(names()).toEqual([
+      ['sumo-link', 'SumoLink', url(0)],
+      ['sumo-link-1', 'Studio', url(1)],
+      ['sumo-link-2', 'SumoLink 3', url(2)],
+    ])
+    expect(pc.selected).toBe('p1') // a second link changes no choice
+
+    // One that is off is not asked, and keeps its row; a new name shows.
+    pc.urls = []
+    pc.link = {
+      ...pc.link,
+      computers: [one(1, { name: 'Loft' }), one(2, { state: 'unreachable' })],
+    } as LinkLinked
+    expect((await pc.sync(2))?.state).toBe('unreachable')
+    expect(pc.urls).toEqual([])
+    expect(names().map(([id, name]) => `${id} ${name}`)).toEqual([
+      'sumo-link-2 SumoLink 3',
+      'sumo-link-1 Loft',
+    ])
   })
 
   it('replaces the row an earlier version added', async () => {
@@ -164,7 +211,7 @@ describe('SumoLink as a provider', () => {
       selected: 'old',
       answer: { state: 'old' },
     })
-    expect((await pc.sync())?.state).toBe('old')
+    expect((await pc.sync(0))?.state).toBe('old')
     expect(pc.rows).toEqual([earlier])
     expect(pc.selected).toBe('old')
   })

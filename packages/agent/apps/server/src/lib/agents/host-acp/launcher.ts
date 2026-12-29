@@ -5,6 +5,7 @@
  */
 
 import type { AcpAgentType } from '@sumo/shared/schemas/agent'
+import { sameCodeArgs } from '../../installed-program'
 import { acpAdapterArgs } from './bun-role'
 import {
   acpAdaptersDir,
@@ -58,6 +59,7 @@ export function resolveAcpSpawnCommand(
     return {
       argv: [
         bunPath,
+        ...sameCodeArgs(),
         ...acpAdapterArgs({
           packageSpec: config.acpPackageSpec,
           bin: config.acpBin,

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_updater.h b/chrome/browser/sumo/server/sumo_server_updater.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..230c84a1d3a193f19726779b5210f7bb32054c3d
+index 0000000000000000000000000000000000000000..bd28f860afa472f54c7e95af7484146c4db5d1f1
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_updater.h
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,141 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -20,8 +20,8 @@ index 0000000000000000000000000000000000000000..230c84a1d3a193f19726779b5210f7bb
 +#include "base/memory/weak_ptr.h"
 +#include "base/timer/timer.h"
 +#include "base/version.h"
-+#include "chrome/browser/sumo/server/sumo_appcast_parser.h"
 +#include "chrome/browser/sumo/server/server_updater.h"
++#include "chrome/browser/sumo/server/sumo_appcast_parser.h"
 +
 +namespace network {
 +class SimpleURLLoader;
@@ -39,10 +39,12 @@ index 0000000000000000000000000000000000000000..230c84a1d3a193f19726779b5210f7bb
 +//
 +// Update flow:
 +// 1. Fetch the descriptor-selected appcast XML from CDN.
-+// 2. Parse and find the matching platform enclosure.
++// 2. Parse and find the server's code. It holds no runtime: the installed
++//    program's runs it, and an update that needs a newer one waits for the
++//    browser update that brings it.
 +// 3. Download ZIP if a newer version is available.
 +// 4. Verify Ed25519 signature.
-+// 5. Extract to the product's versions/{version}/ directory.
++// 5. Extract to the data folder's code/{version}/ directory.
 +// 6. Ask the version store to validate and persist a ready installation.
 +// 7. Notify the manager, which owns readiness, activation retries, and health.
 +class SumoServerUpdater : public sumo::ServerUpdater {
@@ -60,7 +62,6 @@ index 0000000000000000000000000000000000000000..230c84a1d3a193f19726779b5210f7bb
 +  base::FilePath GetBestServerBinaryPath() override;
 +  base::FilePath GetBestServerResourcesPath() override;
 +  void InvalidateDownloadedVersion() override;
-+  void OnServerActivated() override;
 +
 +  // Forces an immediate update check (not part of interface).
 +  void CheckNow();
@@ -105,13 +106,11 @@ index 0000000000000000000000000000000000000000..230c84a1d3a193f19726779b5210f7bb
 +  void OnVersionPrepared(const base::Version& version, bool success);
 +
 +  // Path helpers
-+  base::FilePath GetVersionsDir() const;
 +  base::FilePath GetVersionDir(const base::Version& version) const;
 +  base::FilePath GetPendingUpdateDir() const;
 +
 +  // Cleanup
 +  void CleanupPendingUpdate();
-+  void CleanupOldVersions();
 +
 +  // Error handling
 +  void OnError(const std::string& stage, const std::string& error);

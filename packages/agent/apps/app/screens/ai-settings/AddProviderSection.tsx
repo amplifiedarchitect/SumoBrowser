@@ -24,6 +24,8 @@ export interface AddProviderSectionProps {
   onCreateAgent: (type: AcpAgentType) => void
   onCreateCustomAgent: () => void
   onUseTemplate: (template: ProviderTemplate) => void
+  /** Opens where another computer is linked; no tile without it. */
+  onLinkComputer?: () => void
 }
 
 interface Entry extends AddProviderEntryMeta {
@@ -39,6 +41,7 @@ export const AddProviderSection: FC<AddProviderSectionProps> = ({
   onCreateAgent,
   onCreateCustomAgent,
   onUseTemplate,
+  onLinkComputer,
 }) => {
   const searchId = useId()
   const [query, setQuery] = useState('')
@@ -85,8 +88,21 @@ export const AddProviderSection: FC<AddProviderSectionProps> = ({
       ]
     : []
 
+  const linkEntries: Entry[] = onLinkComputer
+    ? [
+        {
+          key: 'link-computer',
+          label: 'Another computer',
+          category: 'local',
+          keywords: ['sumolink', 'link', 'pc'],
+          icon: <ProviderIcon type="sumo-link" size={26} />,
+          onAdd: onLinkComputer,
+        },
+      ]
+    : []
+
   const groups = groupAddProviderEntries(
-    [...agentEntries, ...templateEntries],
+    [...agentEntries, ...templateEntries, ...linkEntries],
     query,
   )
 

@@ -1,4 +1,4 @@
-import type { LinkDevice, LinkLinked, LinkStatus } from '@/lib/sumo/link'
+import type { LinkDevice, LinkedComputer, LinkStatus } from '@/lib/sumo/link'
 import type { LinkAssistant } from '@/modules/llm-providers/link-provider'
 
 /** The card's anchor: #/settings/advanced?highlight=sumo-link */
@@ -79,18 +79,33 @@ const ASSISTANT_NOTES: Partial<Record<LinkAssistant['state'], string>> = {
 
 type Line = { text: string; tone: 'ok' | 'wait' | 'muted' }
 
+/** Whether it answers: its link says so, or the last question to its assistant. */
+function linkState(
+  computer: Pick<LinkedComputer, 'state'>,
+  assistant: LinkAssistant | null | undefined,
+): LinkedComputer['state'] {
+  return computer.state === 'connected' && assistant?.state === 'unreachable'
+    ? 'connecting'
+    : computer.state
+}
+
 /** The status line of a linked computer. */
 export function describeLinked(
-  linked: Pick<LinkLinked, 'reachable'>,
+  computer: Pick<LinkedComputer, 'state'>,
   assistant: LinkAssistant | null | undefined,
 ): Line {
-  if (!linked.reachable || assistant?.state === 'unreachable')
-    return { text: 'Linked to another computer. Connecting…', tone: 'wait' }
+  const state = linkState(computer, assistant)
+  if (state === 'connecting') return { text: 'Connecting…', tone: 'wait' }
+  if (state === 'unreachable')
+    return {
+      text: 'Unreachable. Check that it is on and SumoLink is enabled there. Sumo keeps trying.',
+      tone: 'muted',
+    }
   const note = assistant ? ASSISTANT_NOTES[assistant.state] : undefined
   return note
     ? { text: `Linked, but ${note}.`, tone: 'muted' }
     : {
-        text: 'Linked to another computer: this one can use its assistant.',
+        text: 'Linked. This computer can use its assistant.',
         tone: 'ok',
       }
 }
@@ -99,14 +114,16 @@ export function describeLinked(
 export function describeLinkProvider(
   link: {
     enabled: boolean
-    linked: Pick<LinkLinked, 'reachable'> | undefined
+    computer: Pick<LinkedComputer, 'state'> | undefined
     assistant: LinkAssistant | null | undefined
   },
   model: string,
 ): string {
   if (!link.enabled) return 'SumoLink is off. Turn it on in Advanced settings.'
-  if (!link.linked?.reachable || link.assistant?.state === 'unreachable')
-    return 'Connecting to the other computer…'
+  const state = link.computer && linkState(link.computer, link.assistant)
+  if (state === 'unreachable')
+    return 'Unreachable. Check that the computer is on and SumoLink is enabled there.'
+  if (state !== 'connected') return 'Connecting to the other computer…'
   const note = link.assistant
     ? ASSISTANT_NOTES[link.assistant.state]
     : undefined
@@ -115,10 +132,15 @@ export function describeLinkProvider(
     : `Connected · ${link.assistant?.model ?? model}`
 }
 
-/** What the person is told as the link comes up. */
-export function linkedToast(assistant: LinkAssistant | null): string {
+/** What the person is told as the link comes up. |isFirst|: no other computer was linked before. */
+export function linkedToast(
+  assistant: LinkAssistant | null,
+  isFirst: boolean,
+): string {
   const note = assistant ? ASSISTANT_NOTES[assistant.state] : undefined
   if (note) return `Linked, but ${note}.`
+  if (!isFirst)
+    return "Linked. Choose the other computer's assistant in your providers."
   return assistant?.state === 'ready'
     ? "Linked. The assistant now uses the other computer's."
     : "Linked. The other computer's assistant appears in your providers soon."

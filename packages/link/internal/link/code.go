@@ -36,7 +36,7 @@ type codeRequest struct {
 // matches an unused, unexpired pairing, at this PC's address): the address can serve nothing else. A
 // second code for the same pairing replaces the first.
 func (s *Server) handlePairCode(w http.ResponseWriter, r *http.Request) {
-	if s.linked() != nil {
+	if s.linked() {
 		fail(w, http.StatusConflict, errLinked.Error())
 		return
 	}

@@ -11,14 +11,11 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"sumo/link/internal/keys"
-	"sumo/link/internal/tor"
 )
 
 // The PC, over the onion: the phone's tor and its client key, and the phone's calls to the PC (pair,
@@ -29,198 +26,12 @@ var (
 	errCodeUsed  = errors.New("this code has expired or was already used. Generate a new code on your PC")
 )
 
-type clientKey struct{ onion, private string }
+// ErrSamePC: another link of the Group has that PC.
+var ErrSamePC = errors.New("this phone is already connected to that PC")
 
 // rotateWait: the PC adds the phone's new key 1.5 s after its rotate reply (a new descriptor); then the
 // phone switches to it.
 var rotateWait = 3 * time.Second
-
-// --- tor -------------------------------------------------------------------
-
-// startTor starts the tor loop once: at launch when paired, else at the first pair.
-func (h *Helper) startTor() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.torOn || h.ctx.Err() != nil {
-		return
-	}
-	h.torOn = true
-	h.wg.Go(h.torLoop)
-}
-
-// torLoop keeps tor running until Quit: if it exits, it starts again.
-func (h *Helper) torLoop() {
-	for {
-		p, err := tor.Start(h.ctx, tor.Options{Exe: h.cfg.TorExe, Launcher: h.cfg.Launcher, Run: h.cfg.RunTor,
-			DataDir: filepath.Join(h.cfg.Dir, "tor"),
-			// Only .onion through this SOCKS port: another app on the phone can't borrow it as a proxy.
-			Extra: []string{"SocksPort auto OnionTrafficOnly"}})
-		if err == nil {
-			h.runTor(p)
-		} else if h.ctx.Err() == nil {
-			log.Printf("tor: %v", err)
-			h.mu.Lock()
-			h.torErr = "tor: " + err.Error()
-			h.mu.Unlock()
-		}
-		select {
-		case <-h.ctx.Done():
-			return
-		case <-time.After(5 * time.Second):
-		}
-	}
-}
-
-// runTor watches one tor until it exits or the helper quits. The client key goes in again at each start
-// (it is kept in tor's memory only).
-func (h *Helper) runTor(p *tor.Process) {
-	v, err := p.Ctrl.GetInfo("net/listeners/socks")
-	f := strings.Fields(v)
-	if err != nil || len(f) == 0 {
-		log.Printf("tor: no SOCKS port: %v", err)
-		p.Stop()
-		return
-	}
-	h.keyMu.Lock()
-	h.mu.Lock()
-	h.tor, h.socks, h.progress, h.torErr = p, strings.Trim(f[0], `"`), 0, ""
-	h.mu.Unlock()
-	h.held = ""
-	h.keyMu.Unlock()
-	h.applyKey()
-	log.Printf("tor started")
-	tick := time.NewTicker(500 * time.Millisecond)
-	defer tick.Stop()
-	defer func() {
-		h.mu.Lock()
-		h.tor, h.socks, h.progress = nil, "", 0
-		h.mu.Unlock()
-	}()
-	for {
-		select {
-		case <-h.ctx.Done():
-			p.Stop()
-			log.Printf("tor stopped")
-			return
-		case <-p.Exited():
-			log.Printf("tor exited; starting it again")
-			return
-		case <-tick.C:
-			h.mu.Lock()
-			done := h.progress >= 100
-			h.mu.Unlock()
-			if done {
-				continue
-			}
-			if n, err := p.Ctrl.Bootstrap(); err == nil {
-				h.mu.Lock()
-				h.progress = n
-				h.mu.Unlock()
-			}
-		}
-	}
-}
-
-// setKey makes tor hold this client key for this onion (and no other); "" holds none.
-func (h *Helper) setKey(onion, private string) {
-	h.mu.Lock()
-	h.want = clientKey{onion, private}
-	h.mu.Unlock()
-	h.applyKey()
-}
-
-// applyKey gives the running tor the wanted key. Whoever runs it last applies the latest one.
-func (h *Helper) applyKey() {
-	h.keyMu.Lock()
-	defer h.keyMu.Unlock()
-	h.mu.Lock()
-	p, k := h.tor, h.want
-	h.mu.Unlock()
-	if p == nil {
-		return
-	}
-	if h.held != "" && h.held != k.onion {
-		_ = p.Ctrl.ClientAuthRemove(h.held)
-	}
-	h.held = ""
-	if k.onion == "" {
-		return
-	}
-	b64, err := keys.PrivateBase64(k.private)
-	if err == nil {
-		_ = p.Ctrl.ClientAuthRemove(k.onion) // none yet is fine
-		err = p.Ctrl.ClientAuthAdd(k.onion, b64)
-	}
-	if err != nil {
-		log.Printf("tor: client key: %v", err)
-		return
-	}
-	h.held = k.onion
-}
-
-// waitTor waits until tor has bootstrapped.
-func (h *Helper) waitTor(ctx context.Context) error {
-	for {
-		h.mu.Lock()
-		ready, n := h.socks != "" && h.progress >= 100, h.progress
-		h.mu.Unlock()
-		if ready {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("%w: Tor is still connecting (%d%%)", errNoAnswer, n)
-		case <-time.After(500 * time.Millisecond):
-		}
-	}
-}
-
-// dialTries: how long each try for a connection to the PC may take.
-var dialTries = []time.Duration{15 * time.Second, 20 * time.Second, 30 * time.Second, 55 * time.Second}
-
-// dialTor connects through tor's SOCKS port (tor resolves the .onion itself). A PC that just started again has
-// new introduction points. Tor may still hold the old ones: a relay accepts the request, nobody answers, and every
-// later stream joins that dead circuit. So a try that hangs ends, and the next one starts from a fresh lookup.
-func (h *Helper) dialTor(ctx context.Context, addr string) (net.Conn, error) {
-	var last error
-	for _, limit := range dialTries {
-		h.mu.Lock()
-		socks, p := h.socks, h.tor
-		h.mu.Unlock()
-		if socks == "" {
-			return nil, errors.New("Tor is not running")
-		}
-		began := time.Now()
-		try, cancel := context.WithTimeout(ctx, limit)
-		c, err := tor.DialSOCKS(try, socks, addr)
-		cancel()
-		if err == nil {
-			return c, nil
-		}
-		last = err
-		if ctx.Err() != nil || time.Since(began) < limit {
-			break // the caller gave up, or tor said no
-		}
-		h.lookAgain(p, began)
-	}
-	return nil, last
-}
-
-// lookAgain makes tor forget the PC's introduction points and unanswered circuits, unless another try did since began.
-// Tor forgets the client keys with them, so the key goes in again.
-func (h *Helper) lookAgain(p *tor.Process, began time.Time) {
-	h.lookMu.Lock()
-	defer h.lookMu.Unlock()
-	if p == nil || h.looked.After(began) {
-		return
-	}
-	h.looked = time.Now()
-	log.Printf("no answer for %.0f s; looking the PC up again", time.Since(began).Seconds())
-	if _, err := p.Ctrl.Do("SIGNAL NEWNYM"); err != nil {
-		log.Printf("tor: %v", err)
-	}
-	h.applyKey()
-}
 
 // errNoAnswer: the PC was not reached, so another try is worth it (unlike a refusal).
 var errNoAnswer = errors.New("could not reach the PC over Tor")
@@ -309,11 +120,11 @@ type pcReply struct {
 // status for the app on failure.
 func (h *Helper) pair(ctx context.Context, c Code, name string) (*State, int, error) {
 	h.startTor()
-	h.setKey(c.Onion, c.BK)
+	h.setKey(h, c.Onion, c.BK)
 	ok := false
 	defer func() {
 		if !ok {
-			h.setKey("", "")
+			h.setKey(h, "", "")
 		}
 	}()
 	if err := h.waitTor(ctx); err != nil {
@@ -346,7 +157,7 @@ func (h *Helper) pair(ctx context.Context, c Code, name string) (*State, int, er
 		return nil, http.StatusInternalServerError, fmt.Errorf("state.bin: %w", err)
 	}
 	ok = true
-	h.setKey(onion, kp.Private) // the phone's own key from now on (the PC drops the QR's)
+	h.setKey(h, onion, kp.Private) // the phone's own key from now on (the PC drops the QR's)
 	h.mu.Lock()
 	h.reachable, h.lastErr = true, ""
 	h.mu.Unlock()
@@ -483,7 +294,7 @@ func (h *Helper) rotate(ctx context.Context) error {
 		return ctx.Err()
 	case <-time.After(rotateWait):
 	}
-	h.setKey(n.Onion, n.Private)
+	h.setKey(h, n.Onion, n.Private)
 	if _, err := h.info(ctx, &n, 3*time.Minute); err != nil {
 		return fmt.Errorf("after key rotation: %w", err)
 	}
@@ -498,7 +309,7 @@ func (h *Helper) move(ctx context.Context, onion string) error {
 	if err := h.save(&n); err != nil {
 		return h.record(fmt.Errorf("new address: state.bin: %w", err))
 	}
-	h.setKey(onion, n.Private)
+	h.setKey(h, onion, n.Private)
 	log.Printf("moved to the PC's new address")
 	_, err := h.info(ctx, &n, 3*time.Minute)
 	return err

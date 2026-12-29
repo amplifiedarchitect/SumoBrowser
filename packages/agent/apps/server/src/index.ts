@@ -19,6 +19,7 @@ import './lib/polyfill'
 // Before anything can fetch: no 300 s cut on a silent model.
 import './lib/fetch-no-idle-timeout'
 import { EXIT_CODES } from '@sumo/shared/constants/exit-codes'
+import { useSumoDir } from '@sumo/shared/paths/sumo-dir'
 import { CommanderError } from 'commander'
 import { loadServerConfig } from './config'
 import { logger } from './lib/logger'
@@ -54,6 +55,7 @@ process.on('uncaughtException', (error) => {
   process.exit(EXIT_CODES.GENERAL_ERROR)
 })
 
+if (configResult.value.stateDir) useSumoDir(configResult.value.stateDir)
 const app = new Application(configResult.value)
 
 try {

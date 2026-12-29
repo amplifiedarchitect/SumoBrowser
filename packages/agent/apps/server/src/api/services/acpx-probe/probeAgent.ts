@@ -5,11 +5,11 @@
  */
 
 import { homedir } from 'node:os'
+import { getUserSumoDir } from '@sumo/shared/paths/sumo-dir'
 import type { AcpAgentType } from '@sumo/shared/schemas/agent'
 import { type AgentProbeResult, probeAgent as runProbe } from 'acp-probe'
 import { resolveAcpSpawnCommand } from '../../../lib/agents/host-acp/launcher'
 import { logger } from '../../../lib/logger'
-import { getSumoDir } from '../../../lib/sumo-dir'
 
 export interface ServerAcpxProbeInput {
   type: AcpAgentType
@@ -76,7 +76,7 @@ export async function probeAcpAgent(
     agentType: input.type,
     customCommand: input.command,
     spawnEnv: input.env,
-    sumoDir: input.sumoDir ?? getSumoDir(),
+    sumoDir: input.sumoDir ?? getUserSumoDir(),
     resourcesDir: input.resourcesDir,
     platform: input.platform,
   })

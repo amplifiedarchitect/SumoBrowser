@@ -25,9 +25,9 @@ mkdir -p "${CHROMIUM_ROOT}" "${SUMO_TOOLS}"
 [[ -f "${DEPOT_TOOLS}/python3_bin_reldir.txt" ]] || "${DEPOT_TOOLS}/ensure_bootstrap"
 if [[ ! -x "${SUMO_UV}" ]]; then   # Python and prep's packages, from packages/browser/uv.lock
   tmp="$(mktemp -d)"
-  curl -fsSL -o "${tmp}/uv.tar.gz" "https://github.com/astral-sh/uv/releases/download/${SUMO_UV_VERSION}/uv-x86_64-apple-darwin.tar.gz"
+  curl -fsSL -o "${tmp}/uv.tar.gz" "https://github.com/astral-sh/uv/releases/download/${SUMO_UV_VERSION}/uv-aarch64-apple-darwin.tar.gz"
   echo "${SUMO_UV_MAC_SHA256}  ${tmp}/uv.tar.gz" | shasum -a 256 -c - >/dev/null
-  tar -xzf "${tmp}/uv.tar.gz" -C "${tmp}" && mv "${tmp}/uv-x86_64-apple-darwin/uv" "${SUMO_UV}"
+  tar -xzf "${tmp}/uv.tar.gz" -C "${tmp}" && mv "${tmp}/uv-aarch64-apple-darwin/uv" "${SUMO_UV}"
   rm -r "${tmp}"
 fi
 xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain

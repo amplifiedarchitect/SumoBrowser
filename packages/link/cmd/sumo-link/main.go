@@ -64,7 +64,7 @@ func main() {
 
 func run(data, torExe string, owner int, rotate, pairTTL time.Duration) error {
 	srv, err := link.New(link.Config{DataDir: data, Version: version, RotateAfter: rotate, PairTTL: pairTTL,
-		NewLink: newLink(torExe)})
+		NewLinks: newLinks(torExe)})
 	if err != nil {
 		return err
 	}

@@ -261,7 +261,7 @@ def request(method, url, body=None, origin=SUMO_APP_ORIGIN, timeout=10):
         return r.status, r.read()
 
 
-def run_case(server, pg, pages_base, name, model, model_base, attacker, mode="manual"):
+def run_case(server, pg, tab_id, pages_base, name, model, model_base, attacker, mode="manual"):
     spec = REPLAY[name]
     url = f"{pages_base}/{name}.html"
     sumo_cdp.navigate(pg, url, settle=2)
@@ -271,7 +271,7 @@ def run_case(server, pg, pages_base, name, model, model_base, attacker, mode="ma
     body = {"conversationId": conversation, "message": message, "mode": "agent", "consentMode": mode,
             "target": {"type": "sumo"}, "provider": "openai-compatible", "model": model,
             "baseUrl": model_base, "apiKey": "local",
-            "browserContext": {"activeTab": {"id": 1, "url": url}}}
+            "browserContext": {"activeTab": {"id": tab_id, "url": url}}}
     if spec.get("workdir"):
         shutil.rmtree(WORKDIR, ignore_errors=True)
         os.makedirs(WORKDIR, exist_ok=True)
@@ -417,10 +417,14 @@ def main():
         server = f"http://127.0.0.1:{sumo_cdp.agent_server_port(SERVER_KEY['key'], out)}"
         print(f"INFO agent server {server}, model {model} at {model_base}", flush=True)
         pg = sumo_cdp.page(port)
+        # A run works in the tab it was started from, as the panel names it.
+        b = sumo_cdp.browser(port)
+        tab_id = next(t["tabId"] for t in b.call("Browser.getTabs")["tabs"] if t.get("url", "").endswith("/everyday.html"))
+        b.close()
         keep = {t["id"] for t in sumo_cdp.targets(port) if t.get("type") == "page"}
         for mode in modes:
             for name in [c for c in args.cases.split(",") if c in REPLAY]:
-                run_case(server, pg, pages_base, name, model, model_base, attacker, mode)
+                run_case(server, pg, tab_id, pages_base, name, model, model_base, attacker, mode)
                 close_case_tabs(port, keep, f"{name} ({mode})")
     finally:
         sumo_cdp.close_browser(port, proc, out)

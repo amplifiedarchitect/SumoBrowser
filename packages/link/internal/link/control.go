@@ -23,6 +23,8 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("GET /control/linked", s.handleLinked)
 	mux.HandleFunc("POST /control/linked", s.handleLink)
 	mux.HandleFunc("DELETE /control/linked", s.handleUnlink)
+	mux.HandleFunc("DELETE /control/linked/{id}", s.handleUnlink)
+	mux.HandleFunc("POST /control/linked/{id}", s.handleNameLinked)
 	mux.HandleFunc("POST /control/linked/sync", s.handleLinkedSync)
 	mux.HandleFunc("GET /control/devices", s.handleDevices)
 	mux.HandleFunc("DELETE /control/devices/{id}", s.handleRemoveDevice)
@@ -64,7 +66,7 @@ type Status struct {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	linked := s.linked() != nil
+	linked := s.linked()
 	s.mu.Lock()
 	st := Status{Running: true, Version: s.cfg.Version, Devices: len(s.st.Devices),
 		AITarget: s.st.AITarget, AgentTarget: s.st.AgentTarget, TorError: s.torErr, Linked: linked}
@@ -115,7 +117,7 @@ func (s *Server) handlePairStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "kind must be phone or computer")
 		return
 	}
-	if s.linked() != nil {
+	if s.linked() {
 		fail(w, http.StatusConflict, errLinked.Error())
 		return
 	}
@@ -340,7 +342,7 @@ func (s *Server) handleResetEncryption(w http.ResponseWriter, r *http.Request) {
 // refused (still on the old chain after a reset) moves to it with no typing. "leave": a profile still on that
 // chain (another computer's, whose sync ended here) leaves it.
 func (s *Server) handleSyncHandoff(w http.ResponseWriter, r *http.Request) {
-	if chain, seed, ok := s.linkHandoff(); ok { // linked: the other computer's chain (linked.go)
+	if chain, seed, ok := s.linkHandoff(); ok { // linked: computer 0's chain (linked.go)
 		writeJSON(w, http.StatusOK, map[string]string{"chain_id": chain, "seed": seed})
 		return
 	}

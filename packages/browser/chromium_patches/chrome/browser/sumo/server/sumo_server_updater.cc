@@ -1,35 +1,32 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_updater.cc b/chrome/browser/sumo/server/sumo_server_updater.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e375c2e79c9
+index 0000000000000000000000000000000000000000..f5462b7484556637721dbfa1b01e9b2f34c29132
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_updater.cc
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,543 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/sumo/server/sumo_server_updater.h"
 +
-+#include <algorithm>
 +#include <optional>
-+#include <vector>
 +
 +#include "base/command_line.h"
 +#include "base/feature_list.h"
-+#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/logging.h"
 +#include "base/version_info/version_info.h"
 +#include "chrome/browser/browser_features.h"
 +#include "chrome/browser/browser_process.h"
++#include "chrome/browser/net/system_network_context_manager.h"
 +#include "chrome/browser/sumo/core/sumo_switches.h"
++#include "chrome/browser/sumo/server/server_version_store.h"
 +#include "chrome/browser/sumo/server/sumo_server_config.h"
 +#include "chrome/browser/sumo/server/sumo_server_constants.h"
 +#include "chrome/browser/sumo/server/sumo_server_manager.h"
 +#include "chrome/browser/sumo/server/sumo_server_update_policy.h"
-+#include "chrome/browser/sumo/server/server_version_store.h"
 +#include "chrome/browser/sumo_update/sumo_update_config.h"
-+#include "chrome/browser/net/system_network_context_manager.h"
 +#include "net/base/net_errors.h"
 +#include "net/traffic_annotation/network_traffic_annotation.h"
 +#include "services/network/public/cpp/resource_request.h"
@@ -153,8 +150,7 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +
 +}  // namespace
 +
-+SumoServerUpdater::SumoServerUpdater(
-+    sumo::SumoServerManager* manager)
++SumoServerUpdater::SumoServerUpdater(sumo::SumoServerManager* manager)
 +    : manager_(manager),
 +      version_store_(&manager->GetVersionStore()),
 +      descriptor_(&sumo::GetManagedServerDescriptor()) {}
@@ -246,8 +242,7 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +      kMaxAppcastSize);
 +}
 +
-+void SumoServerUpdater::OnAppcastFetched(
-+    std::optional<std::string> response) {
++void SumoServerUpdater::OnAppcastFetched(std::optional<std::string> response) {
 +  if (!response.has_value()) {
 +    int net_error = appcast_loader_->NetError();
 +    OnError("check",
@@ -265,26 +260,25 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +    return;
 +  }
 +
-+  LOG(INFO) << "sumo: Latest version in appcast: "
-+            << item->version.GetString();
++  LOG(INFO) << "sumo: Latest version in appcast: " << item->version.GetString();
 +
-+  // Find enclosure for current platform
-+  const AppcastEnclosure* enclosure = item->GetEnclosureForCurrentPlatform();
-+  if (!enclosure) {
-+    OnError("check", "No enclosure found for current platform");
++  if (!item->code) {
++    OnError("check", "The appcast names no code");
 +    return;
 +  }
 +
-+  LOG(INFO) << "sumo: Found enclosure for current platform: "
-+            << enclosure->url;
-+
 +  // Discovery asks whether another download is needed. The manager separately
 +  // compares its running installation with the store's ready installation.
-+  base::Version current = version_store_->GetBestAvailable().version;
++  const sumo::ServerInstallation& best = version_store_->GetBestAvailable();
++  const base::Version current = best.version;
 +  LOG(INFO) << "sumo: Best available version: "
 +            << (current.IsValid() ? current.GetString() : "(none)");
 +
-+  if (current.IsValid() && current >= item->version) {
++  // A whole program an older Sumo downloaded is replaced by the same version's
++  // code, a few MB: the next start runs that and removes the program.
++  const bool replace_program =
++      best.IsDownloadedProgram() && current == item->version;
++  if (current.IsValid() && current >= item->version && !replace_program) {
 +    LOG(INFO) << "sumo: Latest server already available locally";
 +    ResetState();
 +    return;
@@ -310,20 +304,27 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +    return;
 +  }
 +
-+  // What failed to verify or run is not downloaded again every poll. A corrected
-+  // release has another signature; the next browser launch tries once more.
++  if (!SupportsRuntime(*item->code, version_store_->runtime_version())) {
++    LOG(INFO) << "sumo: Server " << item->version.GetString()
++              << " needs the runtime of a newer Sumo; keeping the current one";
++    ResetState();
++    return;
++  }
++
++  // What failed to verify or run is not downloaded again every poll. A
++  // corrected release has another signature; the next browser launch tries once
++  // more.
 +  if (!refused_signature_.empty() &&
-+      enclosure->signature == refused_signature_) {
++      item->code->signature == refused_signature_) {
 +    LOG(INFO) << "sumo: Skipping the server archive refused this session";
 +    ResetState();
 +    return;
 +  }
 +
-+  LOG(INFO) << "sumo: New version available: "
-+            << item->version.GetString();
++  LOG(INFO) << "sumo: New version available: " << item->version.GetString();
 +  pending_item_ = *item;
-+  pending_signature_ = enclosure->signature;
-+  CheckVersionAlreadyDownloaded(*enclosure, item->version);
++  pending_signature_ = item->code->signature;
++  CheckVersionAlreadyDownloaded(*item->code, item->version);
 +}
 +
 +void SumoServerUpdater::CheckVersionAlreadyDownloaded(
@@ -337,10 +338,9 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +                     weak_factory_.GetWeakPtr(), enclosure, version));
 +}
 +
-+void SumoServerUpdater::OnVersionExistsCheck(
-+    const AppcastEnclosure& enclosure,
-+    const base::Version& version,
-+    bool exists) {
++void SumoServerUpdater::OnVersionExistsCheck(const AppcastEnclosure& enclosure,
++                                             const base::Version& version,
++                                             bool exists) {
 +  if (exists) {
 +    LOG(INFO) << "sumo: Version " << version.GetString()
 +              << " already downloaded, skipping to test";
@@ -352,7 +352,7 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +}
 +
 +void SumoServerUpdater::StartDownload(const AppcastEnclosure& enclosure,
-+                                           const base::Version& version) {
++                                      const base::Version& version) {
 +  state_ = State::kDownloading;
 +
 +  GURL url(enclosure.url);
@@ -376,8 +376,8 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +          },
 +          pending_dir),
 +      base::BindOnce(
-+          [](base::WeakPtr<SumoServerUpdater> self,
-+             const AppcastEnclosure& enc, const base::Version& ver) {
++          [](base::WeakPtr<SumoServerUpdater> self, const AppcastEnclosure& enc,
++             const base::Version& ver) {
 +            if (!self) {
 +              return;
 +            }
@@ -397,8 +397,9 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +            // Add progress logging (visible with --vmodule=*sumo*=1)
 +            self->download_loader_->SetOnDownloadProgressCallback(
 +                base::BindRepeating([](uint64_t current) {
-+                  LOG(INFO) << "sumo: Download progress: "
-+                            << (current / 1024 / 1024) << " MB";
++                  LOG(INFO)
++                      << "sumo: Download progress: " << (current / 1024 / 1024)
++                      << " MB";
 +                }));
 +
 +            base::FilePath download_path =
@@ -410,15 +411,15 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +
 +            self->download_loader_->DownloadToFile(
 +                url_loader_factory,
-+                base::BindOnce(&SumoServerUpdater::OnDownloadComplete,
-+                               self, ver),
++                base::BindOnce(&SumoServerUpdater::OnDownloadComplete, self,
++                               ver),
 +                download_path, kMaxUpdatePackageSize);
 +          },
 +          weak_factory_.GetWeakPtr(), enclosure, version));
 +}
 +
 +void SumoServerUpdater::OnDownloadComplete(const base::Version& version,
-+                                                base::FilePath zip_path) {
++                                           base::FilePath zip_path) {
 +  if (zip_path.empty()) {
 +    int net_error = download_loader_->NetError();
 +    OnError("download", "Download failed: " + net::ErrorToString(net_error));
@@ -432,8 +433,8 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +}
 +
 +void SumoServerUpdater::VerifyAndExtract(const base::FilePath& zip_path,
-+                                              const std::string& signature,
-+                                              const base::Version& version) {
++                                         const std::string& signature,
++                                         const base::Version& version) {
 +  state_ = State::kVerifying;
 +
 +  base::FilePath dest_dir = GetVersionDir(version);
@@ -456,10 +457,9 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +          weak_factory_.GetWeakPtr(), version));
 +}
 +
-+void SumoServerUpdater::OnVerifyAndExtractComplete(
-+    const base::Version& version,
-+    bool success,
-+    const std::string& error) {
++void SumoServerUpdater::OnVerifyAndExtractComplete(const base::Version& version,
++                                                   bool success,
++                                                   const std::string& error) {
 +  if (!success) {
 +    refused_signature_ = pending_signature_;
 +    OnError("verify", error);
@@ -480,7 +480,7 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +}
 +
 +void SumoServerUpdater::OnVersionPrepared(const base::Version& version,
-+                                               bool success) {
++                                          bool success) {
 +  if (!success) {
 +    refused_signature_ = pending_signature_;
 +    OnError("prepare", "Binary version validation or ready persistence failed");
@@ -496,16 +496,8 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +  manager_->MaybeActivateReadyVersion();
 +}
 +
-+void SumoServerUpdater::OnServerActivated() {
-+  CleanupOldVersions();
-+}
-+
 +void SumoServerUpdater::InvalidateDownloadedVersion() {
 +  manager_->InvalidateDownloadedServer();
-+}
-+
-+base::FilePath SumoServerUpdater::GetVersionsDir() const {
-+  return version_store_->GetVersionsDir();
 +}
 +
 +base::FilePath SumoServerUpdater::GetVersionDir(
@@ -537,58 +529,8 @@ index 0000000000000000000000000000000000000000..2ac6f7559dc283944876da58e2ea7e37
 +                     pending_dir));
 +}
 +
-+void SumoServerUpdater::CleanupOldVersions() {
-+  base::FilePath versions_dir = GetVersionsDir();
-+
-+  version_store_->file_task_runner()->PostTask(
-+      FROM_HERE,
-+      base::BindOnce(
-+          [](base::FilePath dir, int max_to_keep, base::Version running_version,
-+             base::Version ready_version) {
-+            if (!base::PathExists(dir)) {
-+              return;
-+            }
-+
-+            // Collect all version directories
-+            std::vector<std::pair<base::Version, base::FilePath>> versions;
-+            base::FileEnumerator enumerator(dir, false,
-+                                            base::FileEnumerator::DIRECTORIES);
-+            for (base::FilePath path = enumerator.Next(); !path.empty();
-+                 path = enumerator.Next()) {
-+              base::Version version(path.BaseName().AsUTF8Unsafe());
-+              if (version.IsValid()) {
-+                versions.emplace_back(version, path);
-+              }
-+            }
-+
-+            // Sort by version (newest first)
-+            std::sort(versions.begin(), versions.end(),
-+                      [](const auto& first, const auto& second) {
-+                        return first.first > second.first;
-+                      });
-+
-+            // Delete old versions beyond the keep limit
-+            for (size_t index = max_to_keep; index < versions.size(); ++index) {
-+              const auto& [version, version_path] = versions[index];
-+              if ((running_version.IsValid() && version == running_version) ||
-+                  (ready_version.IsValid() && version == ready_version)) {
-+                continue;
-+              }
-+              LOG(INFO) << "sumo: Cleaning up old version: "
-+                        << version.GetString();
-+              base::DeletePathRecursively(version_path);
-+            }
-+          },
-+          versions_dir, kMaxVersionsToKeep, manager_->GetRunningVersion(),
-+          // Protect the ready download even when rejected: it is the fallback
-+          // when the bundled server cannot serve.
-+          version_store_->fallback_download()
-+              ? version_store_->fallback_download()->version
-+              : version_store_->GetBestAvailable().version));
-+}
-+
 +void SumoServerUpdater::OnError(const std::string& stage,
-+                                     const std::string& error) {
++                                const std::string& error) {
 +  LOG(ERROR) << "sumo: Update error at " << stage << ": " << error;
 +
 +  CleanupPendingUpdate();

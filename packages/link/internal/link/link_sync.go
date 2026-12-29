@@ -69,8 +69,8 @@ func (s *Server) handleLinkedSync(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "need want")
 		return
 	}
-	if s.linked() == nil {
-		fail(w, http.StatusConflict, "this computer is not linked to another one")
+	if s.linkedPC(0) == nil {
+		fail(w, http.StatusConflict, "this computer is not linked to one it can sync with")
 		return
 	}
 	s.mu.Lock()

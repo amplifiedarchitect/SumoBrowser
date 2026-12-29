@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import type { LinkPairing } from '@/lib/sumo/link'
+import { type LinkPairing, linkedComputers } from '@/lib/sumo/link'
 import { useIsMac } from '@/lib/useIsMac'
 import { cn } from '@/lib/utils'
 import { useLlmProviders } from '@/modules/llm-providers/llm-providers.hooks'
@@ -117,7 +117,8 @@ export const SumoLinkCard: FC<{
   const [pairing, setPairing] = useState<LinkPairing | null>(null)
   const [entering, setEntering] = useState(false)
   const linkedQuery = useLinked(isRunning)
-  const linked = linkedQuery.data?.linked ? linkedQuery.data : null
+  const computers = linkedComputers(linkedQuery.data)
+  const linked = computers.length > 0
   const { providers, isLoading, isUnavailable } = useLlmProviders()
   const noAssistant = !isLoading && !isUnavailable && providers.length === 0
   const [confirmReset, setConfirmReset] = useState(false)
@@ -181,7 +182,9 @@ export const SumoLinkCard: FC<{
             <PhoneFolderRow />
 
             {linked ? (
-              <LinkedRow linked={linked} />
+              computers.map((computer) => (
+                <LinkedRow key={computer.id} computer={computer} />
+              ))
             ) : (
               <p
                 className={cn(
@@ -199,14 +202,25 @@ export const SumoLinkCard: FC<{
               </p>
             )}
 
-            {linked ? null : pairing ? (
+            {!linked && pairing ? (
               <PairingBox
                 pairing={pairing}
                 seed={qrSeed}
                 onDone={() => setPairing(null)}
               />
             ) : entering ? (
-              <LinkBox onDone={() => setEntering(false)} />
+              <LinkBox isFirst={!linked} onDone={() => setEntering(false)} />
+            ) : linked ? (
+              !computers[0].is_only && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!isRunning}
+                  onClick={() => setEntering(true)}
+                >
+                  Link another computer
+                </Button>
+              )
             ) : (
               <div className="flex items-center gap-2">
                 <Button

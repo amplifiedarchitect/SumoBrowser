@@ -16,6 +16,14 @@
         "path": "dist/prod/server/.tmp/THIRD_PARTY_LICENSES.txt"
       },
       "destination": "resources/THIRD_PARTY_LICENSES.txt"
+    },
+    {
+      "name": "The Bun in the program, and the one an update needs",
+      "source": {
+        "type": "local",
+        "path": "dist/prod/server/.tmp/bun_version.txt"
+      },
+      "destination": "resources/bun_version.txt"
     }
   ]
 }

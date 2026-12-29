@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_update_policy.cc b/chrome/browser/sumo/server/sumo_server_update_policy.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d586fdbb9bae4945b21a2269c725bab0cf93b2ad
+index 0000000000000000000000000000000000000000..d78b9f2f41f7ff3ed24fd8dd5f44474f407f8b72
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_update_policy.cc
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,78 @@
 +// Copyright 2026 Amplified Architect
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
@@ -45,6 +45,12 @@ index 0000000000000000000000000000000000000000..d586fdbb9bae4945b21a2269c725bab0
 +  }
 +  return item.min_browser_version->IsValid() && browser.IsValid() &&
 +         browser >= *item.min_browser_version;
++}
++
++bool SupportsRuntime(const AppcastEnclosure& code,
++                     const base::Version& installed) {
++  return code.runtime.IsValid() && installed.IsValid() &&
++         installed >= code.runtime;
 +}
 +
 +bool VerifyArchiveSignature(const base::FilePath& archive,

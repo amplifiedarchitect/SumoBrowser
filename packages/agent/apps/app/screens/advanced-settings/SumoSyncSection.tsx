@@ -21,6 +21,8 @@ import {
   describeSyncDevice,
   describeSyncPlan,
   linkedSyncPlan,
+  syncHost,
+  syncHostName,
   syncPlan,
 } from './sumo-sync.helpers'
 import {
@@ -54,12 +56,13 @@ export const SumoSyncSection: FC<{
 }> = ({ running, linked, autoStart, onAutoStartDone }) => {
   const profile = useSyncStatus(running)
   const handoff = useLinkSyncHandoff(running)
-  const isLinked = linked?.linked === true
+  const isLinked = syncHost(linked) !== undefined
   const plan =
     linked && !isLinked ? syncPlan(profile.data, handoff.data) : undefined
-  const linkedPlan = isLinked
-    ? linkedSyncPlan(linked, profile.data, handoff.data)
-    : undefined
+  const linkedPlan =
+    linked && isLinked
+      ? linkedSyncPlan(linked, profile.data, handoff.data)
+      : undefined
   const start = useStartSync()
   const join = useJoinComputerSync()
   const serve = useServeProfileChain()
@@ -114,9 +117,8 @@ export const SumoSyncSection: FC<{
           <Label>Sync</Label>
           <p className="text-muted-foreground text-xs">
             Bookmarks, passwords, history and settings, encrypted with a key
-            only your devices hold. Synced through{' '}
-            {isLinked ? 'the other computer' : 'this computer'}, with no
-            account.
+            only your devices hold. Synced through {syncHostName(linked)}, with
+            no account.
           </p>
         </div>
         {plan?.kind === 'start' && (

@@ -10,7 +10,7 @@ import {
   validateArtifactArchive,
 } from './archive'
 import { parseBuildArgs } from './cli'
-import { compileProductBinaries } from './compile'
+import { compileProductBinaries, packedCodePath } from './compile'
 import { loadBuildConfig } from './config'
 import { log } from './log'
 import { getTargetRules, loadManifest } from './manifest'
@@ -19,7 +19,11 @@ import {
   joinObjectKey,
   recoverImmutableFileFromObject,
 } from './r2'
-import { stageCompiledArtifact, stageTargetArtifact } from './stage'
+import {
+  stageCompiledArtifact,
+  stageTargetArtifact,
+  stageUpdateCode,
+} from './stage'
 import type {
   ArtifactMetadataIdentity,
   BuildProductDescriptor,
@@ -366,10 +370,14 @@ export async function runProdResourceBuild(
   argv: string[],
   options: { rootDir?: string } = {},
 ): Promise<void> {
-  return runCompiledResourceBuild(
+  await runCompiledResourceBuild(product, compileProductBinaries, argv, options)
+  const args = parseBuildArgs(argv, product)
+  const [target] = args.targets
+  await stageUpdateCode(
     product,
-    compileProductBinaries,
-    argv,
-    options,
+    packedCodePath(product),
+    target,
+    getTargetRules(loadManifest(resolve(args.manifestPath)), target),
+    process.cwd(),
   )
 }

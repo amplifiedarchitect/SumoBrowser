@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_manager.cc b/chrome/browser/sumo/server/sumo_server_manager.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee86c3b0612
+index 0000000000000000000000000000000000000000..aca5f2c76b9fdb6c34b14b81e724c3a945ae983e
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_manager.cc
-@@ -0,0 +1,1672 @@
+@@ -0,0 +1,1679 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -612,6 +612,11 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +
 +void SumoServerManager::OnEncryptorReady(
 +    scoped_refptr<os_crypt_async::Encryptor> encryptor) {
++  base::FilePath state;
++  {
++    base::ScopedAllowBlocking allow_blocking;
++    state = GetProductStateDirectory(GetProduct());
++  }
 +  base::ThreadPool::PostTaskAndReplyWithResult(
 +      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
 +      base::BindOnce(
@@ -619,9 +624,8 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +             scoped_refptr<os_crypt_async::Encryptor> encryptor) {
 +            return sumo_server::LoadOrCreateDatabaseKey(key_file, *encryptor);
 +          },
-+          GetProductStateDirectory(GetProduct())
-+              .AppendASCII("db")
-+              .AppendASCII(sumo_server::kDatabaseKeyFileName),
++          state.AppendASCII("db").AppendASCII(
++              sumo_server::kDatabaseKeyFileName),
 +          std::move(encryptor)),
 +      base::BindOnce(&SumoServerManager::OnDatabaseKey,
 +                     weak_factory_.GetWeakPtr()));
@@ -794,6 +798,10 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +  config.paths.fallback_exe = GetSumoServerExecutablePath();
 +  config.paths.fallback_resources = GetSumoServerResourcesPath();
 +  config.paths.execution = GetSumoExecutionDir();
++  {
++    base::ScopedAllowBlocking allow_blocking;
++    config.paths.state = GetProductStateDirectory(GetProduct());
++  }
 +
 +  // Capture one installation for this process. Never resolve executable and
 +  // resources independently or relabel this process when ready state changes.
@@ -803,6 +811,7 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +                                 : version_store_->GetBestAvailable();
 +    next_installation_.reset();
 +    config.paths.exe = launched_installation_->executable;
++    config.paths.code = launched_installation_->code;
 +    config.paths.resources = launched_installation_->resources;
 +  } else {
 +    config.paths.exe = config.paths.fallback_exe;
@@ -889,11 +898,9 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +  }
 +
 +  if (result.used_fallback && version_store_ && launched_installation_) {
-+    // The selected download's executable vanished, so it can never run. Unlike
++    // The selected download's files vanished, so it can never run. Unlike
 +    // a supervision rejection there is nothing worth keeping on disk.
-+    if (launched_installation_->downloaded) {
-+      version_store_->RemoveInvalidVersion(launched_installation_->version);
-+    }
++    version_store_->RemoveInvalidDownload(*launched_installation_);
 +    launched_installation_ = version_store_->GetBundled();
 +    CompleteUpdate(false);
 +  }
@@ -1134,8 +1141,8 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +                        ? GetRunningVersion().GetString()
 +                        : "(unknown version)");
 +      CompleteUpdate(true);
-+      if (updater_) {
-+        updater_->OnServerActivated();
++      if (version_store_ && running_installation_) {
++        version_store_->RemoveSuperseded(*running_installation_);
 +      }
 +      MaybeActivateReadyVersion();
 +    }

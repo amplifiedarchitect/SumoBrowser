@@ -147,6 +147,15 @@ else failc "link + tor: $(grep -m1 '^FAIL' <<<"$out" | cut -c1-220) ($SUMO_LOGS/
 if wait "$tray_check"; then pass "tray and no tray: $(grep -c '^PASS' "$SUMO_LOGS/verify-link-tray-linux.txt") checks"
 else failc "tray and no tray: $(grep -m1 '^FAIL' "$SUMO_LOGS/verify-link-tray-linux.txt" | cut -c1-220) ($SUMO_LOGS/verify-link-tray-linux.txt)"; fi
 
+# 6b. Two data folders at the same time, and the assistant's updates (an official build): as smoke-test.sh 15c.
+for check in "data folders:verify-data-folders.py" "assistant updates:verify-engine-update.py"; do
+  label=${check%%:*} script=${check#*:}
+  if [[ $script == verify-engine-update.py && "${SUMO_OFFICIAL:-0}" != 1 ]]; then info "$label: skipped (not an official build)"; continue; fi
+  out=$(timeout 900 python3 "$S/$script" --linux "$OUT" 2>&1); echo "$out" > "$SUMO_LOGS/${script%.py}-linux.txt"
+  if [[ "$(tail -1 <<<"$out")" == PASS* ]]; then pass "$label: $(grep -c '^PASS' <<<"$out") checks"
+  else failc "$label: $(grep -m1 '^FAIL' <<<"$out" | cut -c1-220) ($SUMO_LOGS/${script%.py}-linux.txt)"; fi
+done
+
 # 7. Nothing of this build is left running.
 left=$(out_pids)
 [[ -z "$left" ]] && pass "no process of the build left running" \

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/BUILD.gn b/chrome/browser/sumo/server/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d6194c8b0738
+index 0000000000000000000000000000000000000000..bdb61de01667bac888050b0566fb62c5b30bb206
 --- /dev/null
 +++ b/chrome/browser/sumo/server/BUILD.gn
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,323 @@
 +# Copyright 2024 The Chromium Authors
 +# Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
@@ -21,8 +21,14 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +
 +action("validate_sumo_server_resources") {
 +  script = "validate_resources.py"
-+  args = [ "bin/${_sumo_server_binary_name}" ]
-+  inputs = [ "${_sumo_server_resources}/bin/${_sumo_server_binary_name}" ]
++  args = [
++    "bin/${_sumo_server_binary_name}",
++    "bun_version.txt",
++  ]
++  inputs = [
++    "${_sumo_server_resources}/bin/${_sumo_server_binary_name}",
++    "${_sumo_server_resources}/bun_version.txt",
++  ]
 +  outputs = [ "$target_gen_dir/sumo_server_resources_validated" ]
 +}
 +
@@ -48,14 +54,27 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +  }
 +}
 +
++# Where downloads lie in a data folder and which of them stay.
++source_set("downloads") {
++  sources = [
++    "server_downloads.cc",
++    "server_downloads.h",
++    "sumo_server_constants.h",
++  ]
++
++  deps = [ "//base" ]
++}
++
 +source_set("update_policy_unit_tests") {
 +  testonly = true
 +  sources = [
++    "server_downloads_unittest.cc",
 +    "sumo_appcast_parser_unittest.cc",
 +    "sumo_server_update_policy_unittest.cc",
 +  ]
 +
 +  deps = [
++    ":downloads",
 +    ":update_policy",
 +    "//base",
 +    "//base/test:test_support",
@@ -78,11 +97,10 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +    "server_state_store_impl.cc",
 +    "server_state_store_impl.h",
 +    "server_updater.h",
-+    "sumo_server_config.cc",
-+    "sumo_server_config.h",
-+    "sumo_server_constants.h",
 +    "sumo_database_key.cc",
 +    "sumo_database_key.h",
++    "sumo_server_config.cc",
++    "sumo_server_config.h",
 +    "sumo_server_manager.cc",
 +    "sumo_server_manager.h",
 +    "sumo_server_prefs.cc",
@@ -100,6 +118,7 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +  }
 +
 +  public_deps = [
++    ":downloads",
 +    ":port_finder",
 +    ":proxy",
 +    ":update_policy",
@@ -264,8 +283,9 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +  ]
 +}
 +
-+# The server's folder: beside the browser, on a Mac in the app's Resources. An action, not a copy() or
-+# bundle_data() of the source folder: given a directory, those miss a changed file inside.
++# The server's folder: beside the browser, on a Mac in the app's Resources. An
++# action, not a copy() or bundle_data() of the source folder: given a directory,
++# those miss a changed file inside.
 +if (is_mac) {
 +  _staged_resources = "$target_gen_dir/resources"
 +} else {
@@ -274,6 +294,7 @@ index 0000000000000000000000000000000000000000..a53031a1a876e919908b3ac192a2d619
 +
 +action("sumo_server_resources_copy") {
 +  script = "stage_resources.py"
++  deps = [ ":validate_sumo_server_resources" ]
 +  inputs = [ "$_sumo_server_resources/bin/$_sumo_server_binary_name" ]
 +  outputs = [
 +    "$target_gen_dir/sumo_server_resources.stamp",

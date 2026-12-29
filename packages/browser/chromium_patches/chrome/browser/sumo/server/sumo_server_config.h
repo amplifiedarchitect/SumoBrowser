@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_config.h b/chrome/browser/sumo/server/sumo_server_config.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..79d55a66e9261e2ec16f2b2c6c291d8da8e3f9e4
+index 0000000000000000000000000000000000000000..314861a356428f10d18fb48d613d8c4c97917e66
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_config.h
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,159 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -22,6 +22,10 @@ index 0000000000000000000000000000000000000000..79d55a66e9261e2ec16f2b2c6c291d8d
 +namespace sumo {
 +
 +struct ServerLaunchConfig;
++
++// The server program's first argument, naming packed code to run in place of
++// its own (CODE_FLAG in the server's installed-program.ts).
++inline constexpr char kServerCodeSwitch[] = "code";
 +
 +struct ManagedServerDescriptor {
 +  // OTA contract consumed by SumoServerUpdater so a single updater can
@@ -89,8 +93,11 @@ index 0000000000000000000000000000000000000000..79d55a66e9261e2ec16f2b2c6c291d8d
 +  ServerPaths& operator=(ServerPaths&&);
 +  ~ServerPaths();
 +
-+  // Primary binary path (may be OTA-updated version).
++  // Primary binary path.
 +  base::FilePath exe;
++
++  // The packed code `exe` runs instead of its own (an update). Empty: its own.
++  base::FilePath code;
 +
 +  // Bundled binary path (always available as fallback).
 +  base::FilePath fallback_exe;
@@ -103,6 +110,9 @@ index 0000000000000000000000000000000000000000..79d55a66e9261e2ec16f2b2c6c291d8d
 +
 +  // Runtime data directory (~/.sumo or equivalent).
 +  base::FilePath execution;
++
++  // The assistant's own data: chats, providers, sign-ins.
++  base::FilePath state;
 +
 +  // Returns true if required paths are set.
 +  bool IsValid() const;

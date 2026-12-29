@@ -46,6 +46,10 @@
       "types": "./src/paths/network-path.ts",
       "default": "./src/paths/network-path.ts"
     },
+    "./paths/sumo-dir": {
+      "types": "./src/paths/sumo-dir.ts",
+      "default": "./src/paths/sumo-dir.ts"
+    },
     "./env/registry": {
       "types": "./src/env/registry.ts",
       "default": "./src/env/registry.ts"

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_appcast_parser.cc b/chrome/browser/sumo/server/sumo_appcast_parser.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924ecffd1b3
+index 0000000000000000000000000000000000000000..e7a8d1c8399e6b90cf899e40346b89cf9b15699a
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_appcast_parser.cc
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,192 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -16,7 +16,6 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/time/time.h"
-+#include "build/build_config.h"
 +#include "third_party/libxml/chromium/xml_reader.h"
 +
 +namespace sumo_server {
@@ -25,7 +24,8 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +AppcastEnclosure::AppcastEnclosure() = default;
 +AppcastEnclosure::~AppcastEnclosure() = default;
 +AppcastEnclosure::AppcastEnclosure(const AppcastEnclosure&) = default;
-+AppcastEnclosure& AppcastEnclosure::operator=(const AppcastEnclosure&) = default;
++AppcastEnclosure& AppcastEnclosure::operator=(const AppcastEnclosure&) =
++    default;
 +AppcastEnclosure::AppcastEnclosure(AppcastEnclosure&&) = default;
 +AppcastEnclosure& AppcastEnclosure::operator=(AppcastEnclosure&&) = default;
 +
@@ -39,30 +39,6 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +
 +namespace {
 +
-+// Returns the current OS string used in appcast (matches Sparkle conventions).
-+std::string GetCurrentOSString() {
-+#if BUILDFLAG(IS_MAC)
-+  return "macos";
-+#elif BUILDFLAG(IS_LINUX)
-+  return "linux";
-+#elif BUILDFLAG(IS_WIN)
-+  return "windows";
-+#else
-+  return "";
-+#endif
-+}
-+
-+// Returns the current architecture string used in appcast.
-+std::string GetCurrentArchString() {
-+#if defined(ARCH_CPU_ARM64)
-+  return "arm64";
-+#elif defined(ARCH_CPU_X86_64)
-+  return "x86_64";
-+#else
-+  return "";
-+#endif
-+}
-+
 +// Parses an RFC 2822 date string (used in RSS pubDate).
 +// Example: "Wed, 13 Nov 2025 17:30:00 -0700"
 +base::Time ParseRFC2822Date(const std::string& date_str) {
@@ -75,7 +51,7 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +  return base::Time();
 +}
 +
-+// Parses a single <enclosure> element's attributes into an AppcastEnclosure.
++// Parses an <enclosure> or <sumo:code> element's attributes.
 +AppcastEnclosure ParseEnclosureFromAttributes(
 +    const std::map<std::string, std::string>& attrs) {
 +  AppcastEnclosure enclosure;
@@ -106,23 +82,15 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +    base::StringToInt64(it->second, &enclosure.length);
 +  }
 +
++  it = attrs.find("sumo:runtime");
++  if (it != attrs.end()) {
++    enclosure.runtime = base::Version(it->second);
++  }
++
 +  return enclosure;
 +}
 +
 +}  // namespace
-+
-+bool AppcastEnclosure::MatchesCurrentPlatform() const {
-+  return os == GetCurrentOSString() && arch == GetCurrentArchString();
-+}
-+
-+const AppcastEnclosure* AppcastItem::GetEnclosureForCurrentPlatform() const {
-+  for (const auto& enclosure : enclosures) {
-+    if (enclosure.MatchesCurrentPlatform()) {
-+      return &enclosure;
-+    }
-+  }
-+  return nullptr;
-+}
 +
 +// static
 +std::optional<AppcastItem> SumoAppcastParser::ParseLatestItem(
@@ -153,8 +121,9 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +
 +  bool more = reader.Read();
 +  while (more) {
-+    // ReadElementContent() stops on the node after the element; reading on from there would
-+    // skip that node (a feed without line breaks lost its <enclosure>).
++    // ReadElementContent() stops on the node after the element; reading on from
++    // there would skip that node (a feed without line breaks lost its
++    // <enclosure>).
 +    bool advanced = false;
 +    std::string node_name = reader.NodeName();
 +    int depth = reader.Depth();
@@ -189,11 +158,15 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +          if (reader.ReadElementContent(&date_str)) {
 +            current_item.pub_date = ParseRFC2822Date(date_str);
 +          }
-+        } else if (node_name == "enclosure") {
++        } else if (node_name == "enclosure" || node_name == "code") {
 +          std::map<std::string, std::string> attrs;
 +          if (reader.GetAllNodeAttributes(&attrs)) {
 +            AppcastEnclosure enclosure = ParseEnclosureFromAttributes(attrs);
-+            if (!enclosure.url.empty()) {
++            if (enclosure.url.empty()) {
++              // Nothing to download.
++            } else if (node_name == "code") {
++              current_item.code = std::move(enclosure);
++            } else {
 +              current_item.enclosures.push_back(std::move(enclosure));
 +            }
 +          }
@@ -206,11 +179,11 @@ index 0000000000000000000000000000000000000000..33ce51912edfb19211086084dc985924
 +      } else if (node_name == "item" && in_item && depth == item_depth) {
 +        in_item = false;
 +        if (current_item.version.IsValid() &&
-+            !current_item.enclosures.empty()) {
++            (current_item.code || !current_item.enclosures.empty())) {
 +          items.push_back(std::move(current_item));
 +        } else {
 +          LOG(WARNING) << "sumo: Skipping invalid appcast item (no valid "
-+                       << "version or enclosures)";
++                       << "version or download)";
 +        }
 +        current_item = AppcastItem();
 +      }

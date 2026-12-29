@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/server_state_store_impl.cc b/chrome/browser/sumo/server/server_state_store_impl.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4edc2c4c506
+index 0000000000000000000000000000000000000000..54061ea3b76e0d2f2834545cb664a0d0a2a148e6
 --- /dev/null
 +++ b/chrome/browser/sumo/server/server_state_store_impl.cc
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,267 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -14,7 +14,6 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +#include "base/command_line.h"
 +#include "base/files/file.h"
 +#include "base/files/file_util.h"
-+#include "base/files/important_file_writer.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/functional/bind.h"
 +#include "base/functional/callback_helpers.h"
@@ -24,9 +23,9 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +#include "base/strings/string_util.h"
 +#include "base/task/thread_pool.h"
 +#include "build/build_config.h"
++#include "chrome/browser/sumo/server/server_version_store.h"
 +#include "chrome/browser/sumo/server/sumo_server_config.h"
 +#include "chrome/browser/sumo/server/sumo_server_constants.h"
-+#include "chrome/browser/sumo/server/server_version_store.h"
 +
 +#if BUILDFLAG(IS_WIN)
 +#include <windows.h>
@@ -45,7 +44,7 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +// --version starts a separate process, not the serving process. Probe the exact
 +// selected path before launch; the manager later confirms that launch's health.
 +// A timeout bounds startup work without blocking Chromium's UI sequence.
-+base::Version ProbeServerVersion(const base::FilePath& executable) {
++base::Version ProbeServerVersion(const ServerInstallation& installation) {
 +  base::ScopedTempDir temporary_dir;
 +  if (!temporary_dir.CreateUniqueTempDir()) {
 +    return base::Version();
@@ -86,7 +85,10 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +                          {output_file.GetPlatformFile(), STDOUT_FILENO},
 +                          {null_file.GetPlatformFile(), STDERR_FILENO}};
 +#endif
-+  base::CommandLine command(executable);
++  base::CommandLine command(installation.executable);
++  if (!installation.code.empty()) {
++    command.AppendSwitchPath(kServerCodeSwitch, installation.code);
++  }
 +  command.AppendSwitch("version");
 +  base::Process process = base::LaunchProcess(command, options);
 +  int exit_code = -1;
@@ -94,7 +96,8 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +    return base::Version();
 +  }
 +  if (!process.WaitForExitWithTimeout(kVersionProbeTimeout, &exit_code)) {
-+    LOG(WARNING) << "sumo: Version probe timed out: " << executable;
++    LOG(WARNING) << "sumo: Version probe timed out: " << installation.executable
++                 << " " << installation.code;
 +#if BUILDFLAG(IS_WIN)
 +    process.Terminate(-1, false);
 +#else
@@ -111,49 +114,6 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +  }
 +  return base::Version(
 +      std::string(base::TrimWhitespaceASCII(output, base::TRIM_ALL)));
-+}
-+
-+base::Version ReadReadyVersion(const base::FilePath& marker) {
-+  std::string content;
-+  if (!base::ReadFileToStringWithMaxSize(marker, &content, kMaxVersionOutput)) {
-+    return base::Version();
-+  }
-+  return base::Version(
-+      std::string(base::TrimWhitespaceASCII(content, base::TRIM_ALL)));
-+}
-+
-+ServerInstallation DownloadedInstallation(const base::FilePath& execution_dir,
-+                                          const base::FilePath& binary_name,
-+                                          const base::Version& version) {
-+  ServerInstallation installation;
-+  installation.version = version;
-+  installation.resources =
-+      execution_dir.AppendASCII(sumo_server::kVersionsDirectoryName)
-+          .AppendASCII(version.GetString())
-+          .AppendASCII("resources");
-+  installation.executable =
-+      installation.resources.AppendASCII("bin").Append(binary_name);
-+#if BUILDFLAG(IS_WIN)
-+  installation.executable =
-+      installation.executable.AddExtension(FILE_PATH_LITERAL(".exe"));
-+#endif
-+  installation.downloaded = true;
-+  return installation;
-+}
-+
-+void RemoveRejectedVersion(const base::FilePath& execution_dir,
-+                           const base::Version& version) {
-+  const base::FilePath marker =
-+      execution_dir.AppendASCII(sumo_server::kCurrentVersionFileName);
-+  // A newer download may already have replaced this selection. Never erase its
-+  // marker while cleaning up a failed older process.
-+  const base::Version selected = ReadReadyVersion(marker);
-+  if (selected.IsValid() && selected == version) {
-+    base::DeleteFile(marker);
-+  }
-+  base::DeletePathRecursively(
-+      execution_dir.AppendASCII(sumo_server::kVersionsDirectoryName)
-+          .AppendASCII(version.GetString()));
 +}
 +
 +}  // namespace
@@ -199,52 +159,35 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +}
 +
 +void ServerVersionStore::Initialize(base::OnceClosure callback) {
-+  using Installations =
-+      std::pair<ServerInstallation, std::optional<ServerInstallation>>;
++  struct Found {
++    ServerInstallation bundled;
++    base::Version runtime_version;
++    std::optional<ServerInstallation> ready;
++  };
 +  task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
 +          [](base::FilePath execution_dir, base::FilePath binary_name,
-+             ServerInstallation bundled) -> Installations {
-+            bundled.version = ProbeServerVersion(bundled.executable);
-+            const base::FilePath marker = execution_dir.AppendASCII(
-+                sumo_server::kCurrentVersionFileName);
-+            base::Version version = ReadReadyVersion(marker);
-+            if (!version.IsValid()) {
-+              base::DeleteFile(marker);
-+              return {bundled, std::nullopt};
-+            }
-+            // A browser upgrade may supersede the downloaded copy. Do not run
-+            // an obsolete binary just to discover a version we already know.
-+            if (bundled.version.IsValid() && version <= bundled.version) {
-+              base::DeleteFile(marker);
-+              return {bundled, std::nullopt};
-+            }
-+            ServerInstallation ready =
-+                DownloadedInstallation(execution_dir, binary_name, version);
-+            // Only a missing binary or a wrong version condemns it. A probe
-+            // that times out or fails is common on a cold start, and deleting
-+            // over it can strand the sidecar on a bundled server too old for
-+            // the user's data. The launch's own strikes decide instead.
-+            const base::Version actual = ProbeServerVersion(ready.executable);
-+            if (!base::PathExists(ready.executable) ||
-+                (actual.IsValid() && actual != version)) {
-+              LOG(WARNING) << "sumo: Rejecting invalid ready server "
-+                           << version.GetString();
-+              RemoveRejectedVersion(execution_dir, version);
-+              return {bundled, std::nullopt};
-+            }
-+            return {bundled, ready};
++             base::FilePath pending_update,
++             ServerInstallation bundled) -> Found {
++            // What an interrupted download left.
++            base::DeletePathRecursively(pending_update);
++            bundled.version = ProbeServerVersion(bundled);
++            std::optional<ServerInstallation> ready =
++                FindReadyDownload(execution_dir, binary_name, bundled,
++                                  base::BindRepeating(&ProbeServerVersion));
++            return {bundled, ReadRuntimeVersion(bundled.resources), ready};
 +          },
-+          execution_dir_, binary_name_, bundled_),
++          execution_dir_, binary_name_, GetPendingUpdateDir(), bundled_),
 +      base::BindOnce(
 +          [](base::WeakPtr<ServerVersionStore> store,
-+             base::OnceClosure callback, Installations installations) {
++             base::OnceClosure callback, Found found) {
 +            if (!store) {
 +              return;
 +            }
-+            store->bundled_ = std::move(installations.first);
-+            store->ready_ = std::move(installations.second);
++            store->bundled_ = std::move(found.bundled);
++            store->runtime_version_ = std::move(found.runtime_version);
++            store->ready_ = std::move(found.ready);
 +            store->initialized_ = true;
 +            std::move(callback).Run();
 +          },
@@ -267,25 +210,20 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +    base::OnceCallback<void(bool)> callback) {
 +  CHECK(initialized_);
 +  CHECK(version.IsValid());
-+  ServerInstallation installation = GetDownloadedInstallation(version);
++  const ServerInstallation installation =
++      DownloadedCode(execution_dir_, bundled_, version);
 +  task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
 +          [](base::FilePath execution_dir,
 +             ServerInstallation installation) -> bool {
-+            const base::Version actual =
-+                ProbeServerVersion(installation.executable);
++            const base::Version actual = ProbeServerVersion(installation);
 +            if (!actual.IsValid() || actual != installation.version) {
-+              RemoveRejectedVersion(execution_dir, installation.version);
++              RemoveDownload(execution_dir, installation);
 +              return false;
 +            }
-+            // Serialize publication with initialization and rejection. An
-+            // atomic marker write prevents partial versions across restarts.
-+            return base::CreateDirectory(execution_dir) &&
-+                   base::ImportantFileWriter::WriteFileAtomically(
-+                       execution_dir.AppendASCII(
-+                           sumo_server::kCurrentVersionFileName),
-+                       installation.version.GetString());
++            // Serialize publication with initialization and rejection.
++            return MarkReady(execution_dir, installation);
 +          },
 +          execution_dir_, installation),
 +      base::BindOnce(
@@ -303,34 +241,33 @@ index 0000000000000000000000000000000000000000..1786c5693bf4d04e1070b92db577b4ed
 +          weak_factory_.GetWeakPtr(), installation, std::move(callback)));
 +}
 +
-+void ServerVersionStore::RemoveInvalidVersion(const base::Version& version) {
-+  if (!version.IsValid()) {
++void ServerVersionStore::RemoveInvalidDownload(
++    const ServerInstallation& download) {
++  if (!download.downloaded || !download.version.IsValid()) {
 +    return;
 +  }
-+  if (ready_ && ready_->version == version) {
++  if (ready_ && ready_->version == download.version &&
++      ready_->code == download.code) {
 +    ready_.reset();
 +  }
-+  task_runner_->PostTask(FROM_HERE, base::BindOnce(&RemoveRejectedVersion,
-+                                                   execution_dir_, version));
++  task_runner_->PostTask(
++      FROM_HERE, base::BindOnce(&RemoveDownload, execution_dir_, download));
 +}
 +
-+base::FilePath ServerVersionStore::GetVersionsDir() const {
-+  return execution_dir_.AppendASCII(sumo_server::kVersionsDirectoryName);
++void ServerVersionStore::RemoveSuperseded(const ServerInstallation& running) {
++  task_runner_->PostTask(
++      FROM_HERE, base::BindOnce(&RemoveSupersededDownloads, execution_dir_,
++                                running, ready_));
 +}
 +
 +base::FilePath ServerVersionStore::GetVersionDir(
 +    const base::Version& version) const {
-+  return GetVersionsDir().AppendASCII(version.GetString());
++  return DownloadFolder(execution_dir_,
++                        DownloadedCode(execution_dir_, bundled_, version));
 +}
 +
 +base::FilePath ServerVersionStore::GetPendingUpdateDir() const {
-+  return execution_dir_.AppendASCII(
-+      sumo_server::kPendingUpdateDirectoryName);
-+}
-+
-+ServerInstallation ServerVersionStore::GetDownloadedInstallation(
-+    const base::Version& version) const {
-+  return DownloadedInstallation(execution_dir_, binary_name_, version);
++  return execution_dir_.AppendASCII(sumo_server::kPendingUpdateDirectoryName);
 +}
 +
 +}  // namespace sumo

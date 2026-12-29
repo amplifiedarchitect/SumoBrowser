@@ -19,6 +19,8 @@ export interface SidecarConfig {
   directories: {
     resources?: string
     execution?: string
+    /** The assistant's chats, providers and sign-ins. A browser before release 11 names none. */
+    state?: string
   }
   instance: {
     sumo_version?: string
@@ -59,6 +61,7 @@ const SidecarConfigFileSchema = z
       .object({
         resources: pathSchema.optional(),
         execution: pathSchema.optional(),
+        state: pathSchema.optional(),
       })
       .passthrough()
       .optional(),
@@ -130,6 +133,7 @@ function projectSidecarConfig(
     directories: omitUndefined({
       resources: resolvePath(parsed.directories?.resources, configDir),
       execution: resolvePath(parsed.directories?.execution, configDir),
+      state: resolvePath(parsed.directories?.state, configDir),
     }),
     instance: omitUndefined({
       sumo_version: parsed.instance?.sumo_version,

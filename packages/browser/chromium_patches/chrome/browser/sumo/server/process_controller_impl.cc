@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/process_controller_impl.cc b/chrome/browser/sumo/server/process_controller_impl.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e29b366a0fdbe2290533c9a6f51f64751176d39a
+index 0000000000000000000000000000000000000000..03fa9dce5c0287bf71b8353024e5c7dec5bf4902
 --- /dev/null
 +++ b/chrome/browser/sumo/server/process_controller_impl.cc
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,175 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -17,8 +17,8 @@ index 0000000000000000000000000000000000000000..e29b366a0fdbe2290533c9a6f51f6475
 +#include "base/json/json_writer.h"
 +#include "base/logging.h"
 +#include "build/build_config.h"
-+#include "chrome/browser/sumo/server/sumo_server_utils.h"
 +#include "chrome/browser/sumo/server/server_process_launcher.h"
++#include "chrome/browser/sumo/server/sumo_server_utils.h"
 +
 +#if BUILDFLAG(IS_POSIX)
 +#include <signal.h>
@@ -62,13 +62,16 @@ index 0000000000000000000000000000000000000000..e29b366a0fdbe2290533c9a6f51f6475
 +LaunchResult ProcessControllerImpl::Launch(const ServerLaunchConfig& config) {
 +  LaunchResult result;
 +  base::FilePath actual_exe_path = config.paths.exe;
++  base::FilePath actual_code_path = config.paths.code;
 +  base::FilePath actual_resources_dir = config.paths.resources;
 +
-+  // Check if executable exists, fallback to bundled if not
-+  if (!base::PathExists(actual_exe_path)) {
-+    LOG(WARNING) << "sumo: Binary not found at " << actual_exe_path
-+                 << ", falling back to bundled";
++  // Check that the selected files exist, fall back to bundled if not
++  if (!base::PathExists(actual_exe_path) ||
++      (!actual_code_path.empty() && !base::PathExists(actual_code_path))) {
++    LOG(WARNING) << "sumo: Not found: " << actual_exe_path << " "
++                 << actual_code_path << ", falling back to bundled";
 +    actual_exe_path = config.paths.fallback_exe;
++    actual_code_path.clear();
 +    actual_resources_dir = config.paths.fallback_resources;
 +    result.used_fallback = true;
 +
@@ -98,6 +101,10 @@ index 0000000000000000000000000000000000000000..e29b366a0fdbe2290533c9a6f51f6475
 +  }
 +
 +  base::CommandLine cmd(actual_exe_path);
++  if (!actual_code_path.empty()) {
++    // Before every other argument: the program looks for it there.
++    cmd.AppendSwitchPath(kServerCodeSwitch, actual_code_path);
++  }
 +  cmd.AppendSwitchPath("config", config_path);
 +
 +  result.process = LaunchServerProcess(cmd, config.environment);
@@ -109,8 +116,8 @@ index 0000000000000000000000000000000000000000..e29b366a0fdbe2290533c9a6f51f6475
 +    return;
 +  }
 +
-+  LOG(INFO) << "sumo: Terminating process with SIGKILL (PID: "
-+            << process->Pid() << ", wait: " << (wait ? "true" : "false") << ")";
++  LOG(INFO) << "sumo: Terminating process with SIGKILL (PID: " << process->Pid()
++            << ", wait: " << (wait ? "true" : "false") << ")";
 +
 +#if BUILDFLAG(IS_POSIX)
 +  base::ProcessId pid = process->Pid();

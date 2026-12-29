@@ -27,8 +27,6 @@ import "C"
 import (
 	"errors"
 	"fmt"
-	"log"
-	"net"
 	"sync"
 	"unsafe"
 
@@ -37,35 +35,25 @@ import (
 
 var (
 	mu      sync.Mutex
-	helper  *phone.Helper
+	links   *phone.Group
 	browser *phone.AppBrowser
-	stopped chan struct{} // closed when helper has ended
 
 	torMu sync.Mutex // tor runs once at a time in a process
 )
 
 func main() {}
 
-// SumoLinkStart starts the link with its folder and the 32-byte key of its state file, and listens on 127.0.0.1:port
-// (another port when that one is taken). It gives the port, or 0 and the reason in *problem.
+// SumoLinkStart gets the links ready, with their folder and the 32-byte key of their state files. SumoLinkOpen starts
+// each one.
 //
 //export SumoLinkStart
-func SumoLinkStart(dir *C.char, key *C.uint8_t, port C.int, receive C.sumo_link_receive, problem **C.char) C.int {
+func SumoLinkStart(dir *C.char, key *C.uint8_t, receive C.sumo_link_receive) {
 	mu.Lock()
 	defer mu.Unlock()
-	got, err := start(C.GoString(dir), C.GoBytes(unsafe.Pointer(key), 32), int(port), receive)
-	if err != nil {
-		*problem = C.CString(err.Error())
-		return 0
+	if links != nil {
+		return
 	}
-	return C.int(got)
-}
-
-func start(dir string, key []byte, port int, receive C.sumo_link_receive) (int, error) {
-	if helper != nil {
-		return 0, errors.New("the link runs already")
-	}
-	app := &phone.AppBrowser{
+	browser = &phone.AppBrowser{
 		Receive: func(connection int64, message []byte) {
 			text := C.CString(string(message))
 			defer C.free(unsafe.Pointer(text))
@@ -73,38 +61,52 @@ func start(dir string, key []byte, port int, receive C.sumo_link_receive) (int, 
 		},
 		Closed: func(connection int64) { C.call_receive(receive, C.int64_t(connection), nil) },
 	}
-	h, err := phone.New(phone.Config{Dir: dir, Key: key, RunTor: runTor, Browser: app})
-	if err != nil {
-		return 0, err
-	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-			return 0, err
-		}
-	}
-	helper, browser, stopped = h, app, make(chan struct{})
-	go func(over chan struct{}) {
-		if err := h.Run(ln); err != nil {
-			log.Printf("sumo-link: %v", err)
-		}
-		close(over)
-	}(stopped)
-	return ln.Addr().(*net.TCPAddr).Port, nil
+	links = phone.NewGroup(phone.Config{Dir: C.GoString(dir), Key: C.GoBytes(unsafe.Pointer(key), 32), RunTor: runTor, Browser: browser})
 }
 
-// SumoLinkStop stops the link and tor, and waits for both.
+// SumoLinkOpen starts the link to PC number pc on 127.0.0.1:port (another port when that one is taken). It gives the
+// port, or 0 and the reason in *problem. A link that runs already gives its own port.
+//
+//export SumoLinkOpen
+func SumoLinkOpen(pc, port C.int, problem **C.char) C.int {
+	mu.Lock()
+	group := links
+	mu.Unlock()
+	err := errors.New("the link has not started")
+	got := 0
+	if group != nil {
+		got, err = group.Open(int(pc), int(port))
+	}
+	if err != nil {
+		*problem = C.CString(err.Error())
+		return 0
+	}
+	return C.int(got)
+}
+
+// SumoLinkClose ends the link to PC number pc and waits for it. Its files stay.
+//
+//export SumoLinkClose
+func SumoLinkClose(pc C.int) {
+	mu.Lock()
+	group := links
+	mu.Unlock()
+	if group != nil {
+		group.Close(int(pc))
+	}
+}
+
+// SumoLinkStop stops every link and tor, and waits for all.
 //
 //export SumoLinkStop
 func SumoLinkStop() {
 	mu.Lock()
-	defer mu.Unlock()
-	if helper == nil {
-		return
+	group := links
+	links, browser = nil, nil
+	mu.Unlock()
+	if group != nil {
+		group.Stop()
 	}
-	helper.Quit()
-	<-stopped
-	helper, browser, stopped = nil, nil, nil
 }
 
 // SumoLinkSend passes an answer or an event of the browser to the PC. It never waits.

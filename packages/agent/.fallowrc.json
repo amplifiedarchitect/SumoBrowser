@@ -3,6 +3,7 @@
   "entry": [
     "apps/server/src/index.ts",
     "apps/server/src/compiled-bootstrap.ts",
+    "apps/server/src/program.ts",
     "apps/app-onboard/src/main.tsx",
     "apps/app/entrypoints/app/main.tsx",
     "apps/app/entrypoints/sidepanel/main.tsx",

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_config.cc b/chrome/browser/sumo/server/sumo_server_config.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c26fc786a6403cd00680312c970cda0cd6810ca
+index 0000000000000000000000000000000000000000..d4fc58e0cd8f0356655ed3760c44faf7d9d73c0c
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_config.cc
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,175 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -68,6 +68,9 @@ index 0000000000000000000000000000000000000000..5c26fc786a6403cd00680312c970cda0
 +  base::DictValue directories;
 +  directories.Set("resources", actual_resources_dir.AsUTF8Unsafe());
 +  directories.Set("execution", config.paths.execution.AsUTF8Unsafe());
++  if (!config.paths.state.empty()) {
++    directories.Set("state", config.paths.state.AsUTF8Unsafe());
++  }
 +  root.Set("directories", std::move(directories));
 +
 +  base::DictValue instance;
@@ -107,12 +110,14 @@ index 0000000000000000000000000000000000000000..5c26fc786a6403cd00680312c970cda0
 +  return base::StringPrintf(
 +      "ServerPaths{\n"
 +      "  exe=%s\n"
++      "  code=%s\n"
 +      "  fallback=%s\n"
 +      "  resources=%s\n"
 +      "  execution=%s\n"
 +      "}",
-+      exe.AsUTF8Unsafe().c_str(), fallback_exe.AsUTF8Unsafe().c_str(),
-+      resources.AsUTF8Unsafe().c_str(), execution.AsUTF8Unsafe().c_str());
++      exe.AsUTF8Unsafe().c_str(), code.AsUTF8Unsafe().c_str(),
++      fallback_exe.AsUTF8Unsafe().c_str(), resources.AsUTF8Unsafe().c_str(),
++      execution.AsUTF8Unsafe().c_str());
 +}
 +
 +std::string ServerIdentity::DebugString() const {

@@ -78,7 +78,7 @@ export const ConfiguredTargetsList: FC<ConfiguredTargetsListProps> = ({
               name={provider.name}
               description={
                 provider.type === 'sumo-link' ? (
-                  <LinkProviderStatus model={provider.modelId} />
+                  <LinkProviderStatus provider={provider} />
                 ) : (
                   providerDescription(provider)
                 )

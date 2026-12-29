@@ -57,13 +57,15 @@ type State struct {
 	// stands ("", "asking", "asked", "on"); LinkSeed (a secret, as SyncSeed) and LinkChain are that one's,
 	// only while on; LinkSyncEnd: the other one must still hear that sync ended here; LinkLeave is the
 	// chain this computer's profiles leave.
-	LinkSync    string     `json:"link_sync,omitempty"`
-	LinkSyncEnd bool       `json:"link_sync_end,omitempty"`
-	LinkSeed    string     `json:"link_seed,omitempty"`
-	LinkChain   string     `json:"link_chain,omitempty"`
-	LinkLeave   string     `json:"link_leave,omitempty"`
-	Devices     []*Device  `json:"devices"`
-	Pairings    []*Pairing `json:"pairings"`
+	LinkSync    string `json:"link_sync,omitempty"`
+	LinkSyncEnd bool   `json:"link_sync_end,omitempty"`
+	LinkSeed    string `json:"link_seed,omitempty"`
+	LinkChain   string `json:"link_chain,omitempty"`
+	LinkLeave   string `json:"link_leave,omitempty"`
+	// LinkNames are the names given here to the computers this one is linked to, by their numbers.
+	LinkNames map[int]string `json:"link_names,omitempty"`
+	Devices   []*Device      `json:"devices"`
+	Pairings  []*Pairing     `json:"pairings"`
 }
 
 func loadState(path string) (*State, error) {

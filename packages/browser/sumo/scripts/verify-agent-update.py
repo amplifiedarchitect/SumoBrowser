@@ -130,12 +130,8 @@ def offer():
 
 # --- the browser ------------------------------------------------------------
 def engines():
-    """(path, process id) of this test's engine processes."""
-    out = subprocess.run([sumo_cdp.PS, "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter "
-                          "\"Name='sumo_server.exe'\" | % { \"$($_.ExecutablePath)|$($_.ProcessId)\" }"],
-                         capture_output=True, text=True).stdout.splitlines()
-    mine = (RUN_WIN.lower() + "\\", sumo_cdp.win_path(TEST).lower() + "\\")
-    return [tuple(p.strip().rsplit("|", 1)) for p in out if p.strip().lower().startswith(mine)]
+    """(version of the update it runs, process id) of this test's assistant."""
+    return sumo_cdp.Unpacked().engines(PROFILE)[PROFILE]
 
 
 class Sumo:
@@ -222,9 +218,10 @@ class Sumo:
 
 
 def updated():
-    marker = PROFILE + "/.sumo/current_version"
-    return (os.path.exists(marker) and open(marker).read().strip() == VERSION
-            and bool(engines()) and all(f"\\.sumo\\versions\\{VERSION}\\" in p for p, _ in engines()))
+    """A Sumo before release 11 takes the whole program, a newer one its code alone."""
+    names = [f"{PROFILE}/.sumo/{n}" for n in ("code_version", "current_version")]
+    return (any(open(n).read().strip() == VERSION for n in names if os.path.exists(n))
+            and bool(engines()) and all(version == VERSION for version, _ in engines()))
 
 
 def faults():
@@ -266,7 +263,7 @@ def main():
     try:
         started = time.time()
         check(f"2 the engine updates itself to {VERSION} while Sumo is open", wait_for(updated, 240),
-              f"{time.time() - started:.0f} s after the start, {[p for p, _ in engines()]}")
+              f"{time.time() - started:.0f} s after the start, {[version for version, _ in engines()]}")
         found = sumo.worker("new Promise(r => chrome.runtime.requestUpdateCheck((s, d) => r(s + ' ' + (d && d.version || ''))))")
         now = wait_for(lambda: sumo.panel_version() == VERSION, 90)
         check(f"2 the panel updates itself to {VERSION}", bool(now), f"{found}; now {sumo.panel_version()}")
@@ -285,7 +282,7 @@ def main():
     sumo = Sumo()
     try:
         check("5 after a restart both are still the new ones", updated() and sumo.panel_version() == VERSION,
-              f"panel {sumo.panel_version()}, {[p for p, _ in engines()]}")
+              f"panel {sumo.panel_version()}, {[version for version, _ in engines()]}")
         ids = sumo.history()
         check("5 History lists both chats", old in ids and new in ids, ids)
         check("5 the panel's History shows both", *sumo.panel_history("Chat 1", "Chat 2"))

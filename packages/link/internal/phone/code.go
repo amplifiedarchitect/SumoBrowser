@@ -70,9 +70,7 @@ func (h *Helper) ReadCode(ctx context.Context, typed string) (string, int, error
 
 // codeTor is the running tor's control port, for the code's client key.
 func (h *Helper) codeTor() (paircode.Tor, error) {
-	h.mu.Lock()
-	p := h.tor
-	h.mu.Unlock()
+	p := h.process()
 	if p == nil {
 		return nil, errors.New("Tor is not running")
 	}

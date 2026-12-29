@@ -15,10 +15,13 @@ import functools
 import http.server
 import json
 import os
+import re
 import shlex
 import shutil
+import socket
 import socketserver
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -262,11 +265,14 @@ def launch_key(port, timeout=60):
         for t in targets(port):
             if (t.get("type") == "service_worker" and t.get("webSocketDebuggerUrl")
                     and t.get("url", "").startswith(f"chrome-extension://{AGENT_EXTENSION_ID}/")):
-                sw = Cdp(t["webSocketDebuggerUrl"])
                 try:
-                    key = evaluate(sw, expr)
-                finally:
-                    sw.close()
+                    sw = Cdp(t["webSocketDebuggerUrl"], timeout=8)
+                    try:
+                        key = evaluate(sw, expr, timeout=8)
+                    finally:
+                        sw.close()
+                except (OSError, RuntimeError, websocket.WebSocketException):
+                    continue   # a worker that is just starting or stopping never answers: ask the next one
                 if isinstance(key, str) and len(key) == 64:
                     return key
         time.sleep(2)
@@ -289,6 +295,96 @@ def process_ports(exe_name, out=None):
         if len(parts) == 2 and parts[1].isdigit():
             found.add((parts[0], int(parts[1])))
     return sorted(found)
+
+
+class Unpacked:
+    """An unpacked Sumo for Windows or Linux, started headless on a test's own data folder."""
+
+    def __init__(self, folder=None, linux=False):
+        self.folder, self.linux = os.path.abspath(folder or f"{RUN_DIR}/{out_name()}"), linux
+        self.path = str if linux else win_path
+        self.program = self.folder + ("/sumo" if linux else "/sumo.exe")
+        self.server = "linux-x64/resources/bin/sumo_server" if linux else "windows-x64/resources/bin/sumo_server.exe"
+
+    def test_folder(self, name):
+        """An empty folder for a test's data folders, on the system's own disk: a Windows disk is very slow for Linux."""
+        folder = os.path.join(tempfile.gettempdir(), "sumo-" + name) if self.linux else f"{SUMO}/build/{name}"
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        return folder
+
+    def free_port(self, preferred):
+        if not self.linux:
+            return free_port(preferred, 19)
+        for port in range(preferred, preferred + 19):
+            with socket.socket() as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    s.bind(("127.0.0.1", port))   # never a connect: WSL lets one to a free port wait for minutes
+                    return port
+                except OSError:
+                    pass
+        raise RuntimeError(f"no free port from {preferred}")
+
+    def start(self, profile, port, extra=(), sumo_dir=None, log_file=None, url="about:blank", env=None):
+        """profile=None: the usual data folder of env's HOME (Linux only: on Windows it is the person's own).
+        sumo_dir=None: the assistant's data goes where Sumo itself puts it."""
+        assert profile or (self.linux and env and env.get("HOME") != os.environ.get("HOME")), "never the person's own folder"
+        env = dict(env or os.environ)
+        env.pop("SUMO_DIR", None)
+        env["WSLENV"] = ":".join(n for n in env.get("WSLENV", "").split(":") if n and n != "SUMO_DIR")
+        if sumo_dir:
+            env["SUMO_DIR"] = self.path(sumo_dir)
+            env["WSLENV"] = (env["WSLENV"] + ":SUMO_DIR").lstrip(":")
+        args = [self.program, "--headless=new", "--mute-audio", "--autoplay-policy=user-gesture-required", "--disable-gpu",
+                "--no-first-run", "--no-default-browser-check", "--window-size=1280,900", f"--remote-debugging-port={port}",
+                "--remote-allow-origins=*"]
+        if profile:
+            args.append(f"--user-data-dir={self.path(profile)}")
+        if self.linux:
+            args.append("--password-store=basic")
+        if log_file:
+            args += ["--enable-logging", f"--log-file={self.path(log_file)}"]
+        return subprocess.Popen(args + TEST_ARGS + list(extra) + [url], cwd=self.folder, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def close(self, port, proc, profile, wait=40):
+        """As a person closes Sumo: this one only. True when its assistant ended with it."""
+        try:
+            b = browser(port)
+            b.ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
+            b.close()
+        except Exception:
+            pass
+        try:
+            proc.wait(wait)
+        except subprocess.TimeoutExpired:
+            pass
+        end = time.time() + wait
+        while time.time() < end:
+            if not self.engines(profile)[profile]:
+                return True
+            time.sleep(1)
+        return False
+
+    def engines(self, *profiles):
+        """The assistant's programs of these data folders: {profile: [(version of the download it runs, or None for the
+        installed one's own code, process id)]}. All run from the program folder, so only the command line tells whose
+        each is. The short runs that ask a download for its version are left out."""
+        if self.linux:
+            out = subprocess.run(["ps", "-ww", "-eo", "pid=,args="], capture_output=True, text=True).stdout.splitlines()
+            rows = [ln.strip().partition(" ")[::2] for ln in out if "sumo_server " in ln]
+        else:
+            out = subprocess.run([PS, "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='sumo_server.exe'\" | "
+                                  "% { \"$($_.ProcessId) $($_.ExecutablePath) $($_.CommandLine)\" }"],
+                                 capture_output=True, text=True).stdout.splitlines()
+            rows = [ln.strip().partition(" ")[::2] for ln in out if ln.strip()]
+        found = {}
+        for profile in profiles:
+            mine = (self.path(profile) + ("/.sumo/" if self.linux else "\\.sumo\\")).lower()
+            found[profile] = [((m := re.search(r"[\\/]\.sumo[\\/](?:code|versions)[\\/]([\d.]+)[\\/]", line)) and m[1], pid)
+                              for pid, line in rows if mine in line.lower() and "--version" not in line]
+        return found
 
 
 def agent_server_port(key, out=None, tries=24):

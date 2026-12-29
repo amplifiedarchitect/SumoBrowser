@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/server_version_store.h b/chrome/browser/sumo/server/server_version_store.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd480ebbfd
+index 0000000000000000000000000000000000000000..471c7d76ab27d4d6b68603798d19a0d9bc399a60
 --- /dev/null
 +++ b/chrome/browser/sumo/server/server_version_store.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,96 @@
 +#ifndef CHROME_BROWSER_SUMO_SERVER_SERVER_VERSION_STORE_H_
 +#define CHROME_BROWSER_SUMO_SERVER_SERVER_VERSION_STORE_H_
 +
@@ -14,24 +14,15 @@ index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd
 +#include "base/memory/weak_ptr.h"
 +#include "base/task/sequenced_task_runner.h"
 +#include "base/version.h"
++#include "chrome/browser/sumo/server/server_downloads.h"
 +
 +namespace sumo {
 +
 +struct ManagedServerDescriptor;
 +
-+// A launch selection keeps a probed version, executable, and resources
-+// together. The manager copies it before launching; later downloads cannot
-+// change the identity of an in-flight launch or an already-running process.
-+struct ServerInstallation {
-+  base::Version version;
-+  base::FilePath executable;
-+  base::FilePath resources;
-+  bool downloaded = false;
-+};
-+
 +// UI-sequence catalog of bundled and prepared server installations. File I/O
-+// and bounded --version subprocesses run on one worker sequence. The legacy
-+// current_version file identifies a READY installation, never a running
++// and bounded --version subprocesses run on one worker sequence. A marker file
++// (server_downloads.h) identifies a READY installation, never a running
 +// process.
 +class ServerVersionStore {
 + public:
@@ -50,6 +41,8 @@ index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd
 +  bool initialized() const { return initialized_; }
 +  const ServerInstallation& GetBestAvailable() const;
 +  const ServerInstallation& GetBundled() const { return bundled_; }
++  // The runtime in the installed program, which every download runs on.
++  const base::Version& runtime_version() const { return runtime_version_; }
 +
 +  // Publishes a ready selection only after the expected binary version is
 +  // verified and its marker is atomically persisted. Failure preserves any
@@ -57,11 +50,13 @@ index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd
 +  void PrepareVersion(const base::Version& version,
 +                      base::OnceCallback<void(bool)> callback);
 +
-+  // Removes an installation that can never run, such as one whose executable
-+  // is missing. Call after its process has stopped, so Windows can remove its
-+  // files and a live server never loses its resources. Clears only this
-+  // version.
-+  void RemoveInvalidVersion(const base::Version& version);
++  // Removes a download that can never run, such as one whose files are missing.
++  // Call after its process has stopped, so Windows can remove its files and a
++  // live server never loses its resources. Clears only this one.
++  void RemoveInvalidDownload(const ServerInstallation& download);
++
++  // Once `running` is healthy: one download stays on the disk at most.
++  void RemoveSuperseded(const ServerInstallation& running);
 +
 +  // A downloaded version that failed under supervision. GetBestAvailable()
 +  // skips it for the rest of this session, but its files are kept: it may have
@@ -78,7 +73,7 @@ index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd
 +    return ready_;
 +  }
 +
-+  base::FilePath GetVersionsDir() const;
++  // The folder the download of `version` is unpacked into.
 +  base::FilePath GetVersionDir(const base::Version& version) const;
 +  base::FilePath GetPendingUpdateDir() const;
 +
@@ -89,12 +84,10 @@ index 0000000000000000000000000000000000000000..4ec9ae4eae38ff452b59900fe5783cbd
 +  }
 +
 + private:
-+  ServerInstallation GetDownloadedInstallation(
-+      const base::Version& version) const;
-+
 +  const base::FilePath execution_dir_;
 +  const base::FilePath binary_name_;
 +  ServerInstallation bundled_;
++  base::Version runtime_version_;
 +  std::optional<ServerInstallation> ready_;
 +  // Excluded from GetBestAvailable(). Invalid when nothing is rejected.
 +  base::Version rejected_;

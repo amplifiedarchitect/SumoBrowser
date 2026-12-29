@@ -11,6 +11,7 @@ import {
   type AcpxProviderSettings,
   createAcpxProvider,
 } from '@sumo/acpx-ai-provider'
+import { getUserSumoDir } from '@sumo/shared/paths/sumo-dir'
 import type { BrowserContext } from '@sumo/shared/schemas/browser-context'
 import { type AcpSessionRecord, createFileSessionStore } from 'acpx/runtime'
 import {
@@ -84,6 +85,7 @@ export class AcpAgentRuntime {
   private readonly serverPort: number
   private readonly resourcesDir: string | null
   private readonly sumoDir: string
+  private readonly programsDir: string
   private readonly stateDir: string
   private readonly idleTimeoutMs: number
   private readonly createProvider: (
@@ -104,6 +106,7 @@ export class AcpAgentRuntime {
     this.serverPort = options.serverPort
     this.resourcesDir = options.resourcesDir ?? null
     this.sumoDir = options.sumoDir ?? getSumoDir()
+    this.programsDir = options.sumoDir ?? getUserSumoDir()
     this.stateDir =
       options.stateDir ?? join(this.sumoDir, 'agents', 'acp-sessions')
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
@@ -133,6 +136,7 @@ export class AcpAgentRuntime {
         browserContext: input.browserContext,
         resourcesDir: this.resourcesDir,
         sumoDir: this.sumoDir,
+        programsDir: this.programsDir,
       })
       let session: ActiveAcpSession
       let recovered = false

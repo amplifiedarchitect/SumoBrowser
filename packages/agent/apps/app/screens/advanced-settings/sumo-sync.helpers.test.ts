@@ -6,6 +6,8 @@ import {
   describeSyncPlan,
   linkedSyncPlan,
   pairingPayload,
+  syncHost,
+  syncHostName,
   syncPlan,
 } from './sumo-sync.helpers'
 
@@ -96,6 +98,27 @@ describe('Sumo Sync helpers', () => {
     const out = new URL(pairingPayload(p, 'abandon art'))
     expect(out.searchParams.get('seed')).toBe('abandon art')
     expect(out.searchParams.get('bt')).toBe('t')
+  })
+
+  it('syncs through the one linked computer that it can sync with', () => {
+    const one = (id: number, name = '') => ({
+      id,
+      name,
+      state: 'connected' as const,
+      can_sync: id === 0,
+    })
+    const link = (...computers: ReturnType<typeof one>[]) => ({
+      linked: computers.length > 0,
+      reachable: true,
+      tor_progress: 100,
+      sync: false,
+      computers,
+    })
+    expect(syncHostName(link())).toBe('this computer')
+    expect(syncHostName(link(one(0)))).toBe('the other computer')
+    expect(syncHostName(link(one(0, 'Studio'), one(1)))).toBe('Studio')
+    expect(syncHost(link(one(1)))).toBeUndefined()
+    expect(syncHostName(link(one(1)))).toBe('this computer')
   })
 
   it('names devices', () => {

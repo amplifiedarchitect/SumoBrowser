@@ -262,6 +262,13 @@ unit_tests "our own release downloads" sumo_downloads_unittests
 #      and a new launch, Claude Code drives Sumo with the key.
 smoke_py "ports and keys" verify-ports-and-keys.py
 
+# 15c. Two data folders with different logins at the same time: neither sees anything of the other. And, on an
+#      official build (it holds the update key), the assistant's updates: a few MB per data folder, a refused, changed
+#      or silent one falls back to the installed assistant.
+smoke_py "data folders" verify-data-folders.py
+if [[ "${SUMO_OFFICIAL:-0}" == 1 ]]; then smoke_py "assistant updates" verify-engine-update.py
+else echo "INFO assistant updates: skipped (not an official build)"; fi
+
 # 16. Closing a window with several tabs asks first (an invisible desktop): Cancel keeps it,
 #     "Don't ask me again" turns it off, Settings turns it back on; one tab, the agents' and
 #     the assistant's closes and an automation launch never ask.

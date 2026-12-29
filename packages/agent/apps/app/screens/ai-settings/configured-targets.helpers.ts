@@ -51,16 +51,17 @@ export function buildProviderActions(input: {
     onSelect: () => input.onTestProvider(provider),
     disabled: isTesting,
   })
-  // SumoLink's provider comes and goes with the link itself.
-  if (provider.type === 'sumo-link') return actions
-  actions.push(
-    { label: 'Edit', onSelect: () => input.onEditProvider(provider) },
-    {
+  actions.push({
+    label: 'Edit',
+    onSelect: () => input.onEditProvider(provider),
+  })
+  // A linked computer's provider goes with its link, in the SumoLink settings.
+  if (provider.type !== 'sumo-link')
+    actions.push({
       label: 'Delete',
       onSelect: () => input.onDeleteProvider(provider),
       destructive: true,
-    },
-  )
+    })
   return actions
 }
 

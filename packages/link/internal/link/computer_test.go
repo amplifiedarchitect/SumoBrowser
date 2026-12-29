@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -198,17 +199,15 @@ func TestPhonesSyncAsBefore(t *testing.T) {
 func TestACodeForAComputerHoldsWhateverPairsToAComputersRules(t *testing.T) {
 	h, _ := syncHarness(t)
 	h.setChain()
-	for _, says := range []string{"", kindPhone} {
-		tok, id := h.pairAs(says, kindComputer)
-		if h.s.st.device(id).Kind != kindComputer {
-			t.Fatalf("a device that says %q is %q", says, h.s.st.device(id).Kind)
-		}
-		if code := h.syncAs(droidNotify, tok); code != http.StatusForbidden {
-			t.Fatalf("a device that says %q synced: %d", says, code)
-		}
+	tok, id := h.pairAs("", kindComputer) // an old helper: says nothing
+	if h.s.st.device(id).Kind != kindComputer {
+		t.Fatalf("it is %q", h.s.st.device(id).Kind)
+	}
+	if code := h.syncAs(droidNotify, tok); code != http.StatusForbidden {
+		t.Fatalf("it synced: %d", code)
 	}
 	// A computer that types a phone's code is a computer.
-	_, id := h.pairAs(kindComputer, kindPhone)
+	_, id = h.pairAs(kindComputer, kindPhone)
 	if h.s.st.device(id).Kind != kindComputer {
 		t.Fatal("a computer with a phone's code counts as a phone")
 	}
@@ -268,5 +267,21 @@ func TestAComputerUsesTheAssistantWithNothingTicked(t *testing.T) {
 	phone, _ := h.pairAs(kindPhone, "")
 	if code, _ := h.as(kindPhone, phone, "GET", "/ai/v1/config", nil); code != http.StatusServiceUnavailable {
 		t.Fatalf("a phone's /ai/v1 changed: %d", code)
+	}
+}
+
+// A phone paired as a computer could do nothing with its assistant: it is told which code to use, and the code stays.
+func TestAPhoneWithAComputersCodeIsToldSo(t *testing.T) {
+	h := newHarness(t)
+	_, out := h.ctlDo("POST", "/control/pair/start", map[string]string{"kind": kindComputer})
+	_, q, _ := strings.Cut(out["payload"].(string), "bt=")
+	bt, _, _ := strings.Cut(q, "&")
+	p := newPhone(t)
+	body := map[string]string{"name": "iPhone", "client_pub": p.kp.Public, "token": p.token}
+	if code, out := h.as(kindPhone, bt, "POST", "/link/pair", body); code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "Code for a phone") {
+		t.Errorf("a phone: %d %v", code, out)
+	}
+	if code, out := h.as(kindComputer, bt, "POST", "/link/pair", body); code != 200 {
+		t.Errorf("the computer after it: %d %v", code, out)
 	}
 }

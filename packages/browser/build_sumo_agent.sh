@@ -139,11 +139,11 @@ if (( BUILD_EXTENSION )); then
   dist_check "$BUNDLE/$EXT_ID.crx"
 fi
 
-# use_check TARGET PROGRAM — starts the compiled server and uses it as Sumo and a phone do; a FAIL
-# stops the build. The tests run the source, and compiling can break a correct source. The program
+# use_check TARGET PROGRAM [UPDATE] — starts the compiled server and uses it as Sumo and a phone do; a FAIL
+# stops the build. With UPDATE (a folder) the program runs that code instead of its own, as after an update. The tests run the source, and compiling can break a correct source. The program
 # is its own Bun (BUN_BE_BUN), so the check runs where the program runs.
 use_check() {
-  local js="$AGENT_ROOT/dist/check-compiled-server.js" program="$2" version
+  local js="$AGENT_ROOT/dist/check-compiled-server.js" program="$2" update="${3:-}" version
   case "$1" in
     windows-x64) command -v wslpath >/dev/null || { echo "  (not started: $1 needs Windows)"; return 0; } ;;
     "linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')") ;;
@@ -152,31 +152,42 @@ use_check() {
   version=$(cd "$AGENT_ROOT/apps/server" && bun -p 'require("./package.json").version')
   (cd "$AGENT_ROOT" && bun build apps/server/scripts/check-compiled-server.ts --target=bun --minify \
     --external=node-pty --define 'process.env.NODE_ENV="production"' --outfile "$js" >/dev/null)
-  if [ "$1" = windows-x64 ]; then js=$(wslpath -w "$js"); program=$(wslpath -w "$program"); fi
-  echo "  using the compiled server ($1)…"
-  WSLENV="BUN_BE_BUN:${WSLENV:-}" BUN_BE_BUN=1 timeout 180 "$2" "$js" "$program" "$version" </dev/null
+  if [ "$1" = windows-x64 ]; then
+    js=$(wslpath -w "$js"); program=$(wslpath -w "$program"); [ -z "$update" ] || update=$(wslpath -w "$update")
+  fi
+  echo "  using the compiled server ($1${update:+, code of an update})…"
+  WSLENV="BUN_BE_BUN:${WSLENV:-}" BUN_BE_BUN=1 timeout 180 "$2" "$js" "$program" "$version" ${update:+"$update"} </dev/null
 }
 
 if [ "$BUILD_SERVER" = 1 ]; then
   # SUMO_SERVER_TARGETS: the agent server's platforms (default Windows + Linux); a Mac build adds
   # "darwin-x64 darwin-arm64" (Bun cross-compiles them here).
-  for target in ${SUMO_SERVER_TARGETS:-windows-x64 linux-x64}; do
-    echo "[3/3] compiling the agent server for $target…"
-    # --ci: no R2 and no Wine/rcedit metadata patch, which cannot run on WSL. Only local resources
-    # (DB migrations) are staged. Telemetry keys are baked in empty by the
-    # descriptor; NODE_ENV is forced to production.
-    (cd "$AGENT_ROOT" && nice -n 15 bun scripts/build/server.ts --target=$target --ci)
+  targets="${SUMO_SERVER_TARGETS:-windows-x64 linux-x64}"
+  built="$AGENT_ROOT/dist/prod/server"
+  echo "[3/3] compiling the agent server for $targets…"
+  # --ci: no R2 and no Wine/rcedit metadata patch, which cannot run on WSL. Only local resources
+  # (DB migrations) are staged. Telemetry keys are baked in empty by the
+  # descriptor; NODE_ENV is forced to production. One run: every program and the update hold the same code.
+  (cd "$AGENT_ROOT" && nice -n 15 bun scripts/build/server.ts --target="${targets// /,}" --ci)
+  for target in $targets; do
     stage="$REPO/packages/browser/resources/binaries/sumo_server/$target"
     exe=""; [ "$target" = windows-x64 ] && exe=".exe"
-    use_check "$target" "$AGENT_ROOT/dist/prod/server/$target/resources/bin/sumo_server$exe"   # before it is staged
+    use_check "$target" "$built/$target/resources/bin/sumo_server$exe"          # before it is staged
+    use_check "$target" "$built/$target/resources/bin/sumo_server$exe" "$built/code"
     rm -rf "$stage/resources"
     mkdir -p "$stage"
-    cp -r "$AGENT_ROOT/dist/prod/server/$target/resources" "$stage/resources"
+    cp -r "$built/$target/resources" "$stage/resources"
     # The program holds Bun and runs the ACP agents (Claude Code, Codex) with it: no second Bun ships
     # (packages/agent/apps/server/src/lib/agents/host-acp/bun-role.ts).
     echo "  -> $stage/resources/bin/sumo_server$exe"
     dist_check "$stage/resources/bin/sumo_server$exe"
   done
+  # What an update holds: Sumo's own code, packed, which the installed program runs (apps/server/src/program.ts).
+  stage="$REPO/packages/browser/resources/binaries/sumo_server/code"
+  rm -rf "$stage" && mkdir -p "$stage"
+  cp -r "$built/code/resources" "$stage/resources"
+  echo "  -> $stage/resources/server.code.gz"
+  dist_check "$stage/resources/server.code.gz"
 else
   echo "[3/3] server skipped (pass --server to compile it)"
 fi
