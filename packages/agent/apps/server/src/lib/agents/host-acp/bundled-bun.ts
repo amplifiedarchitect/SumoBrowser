@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installedProgram } from '../../installed-program'
 import { FORGET_BUN_SWITCH } from './bun-role'
 
 const BUNDLED_BUN_RELATIVE_PATH = join('bin', 'sumo_server')
@@ -21,12 +22,15 @@ const WINDOWS_BUNDLED_BUN_RELATIVE_PATH = join('bin', 'sumo_server.exe')
 
 /**
  * Resolves the Bun that runs ACP adapter packages: the packaged server program,
- * which holds the only Bun Sumo ships (bun-role.ts).
+ * which holds the only Bun Sumo ships (bun-role.ts). Running code knows its own
+ * program: an update's resources folder has none.
  */
 export function resolveBundledBun(input: {
   resourcesDir?: string | null
   platform?: NodeJS.Platform
 }): string | null {
+  const program = installedProgram()
+  if (program) return program
   const platform = input.platform ?? process.platform
   const relativePath = bundledBunRelativePath(platform)
   if (!relativePath) return null

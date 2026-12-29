@@ -42,10 +42,10 @@ type Config struct {
 	RotateAfter   time.Duration // phone key age that asks the phone to rotate (30 days)
 	OldAddressFor time.Duration // how long the old address answers after a reset (7 days)
 	PairTTL       time.Duration // an unused QR expires (10 minutes)
-	// NewLink makes the half that links this computer to another one (linked.go), in dir, its state
+	// NewLinks makes what links this computer to other ones (linked.go), in dir, its state
 	// sealed with key; nil: this helper cannot link.
-	NewLink func(dir string, key []byte) (LinkHalf, error)
-	Now     func() time.Time
+	NewLinks func(dir string, key []byte) LinkGroup
+	Now      func() time.Time
 }
 
 // SyncBackend is the sync server (internal/syncsrv): it serves /v2/... and can
@@ -88,9 +88,10 @@ type Server struct {
 	sync     SyncBackend // nil: no sync in this build (AttachSync)
 	syncPort int
 
-	// link: this computer's half that is paired with another computer, while it runs (linked.go).
+	// links are the running links to other computers, all through group (linked.go).
 	linkMu  sync.Mutex
-	link    LinkHalf
+	links   map[int]*linkedPC
+	group   LinkGroup
 	linking bool // a link by code is under way (s.mu): one at a time
 	// linkSyncErr is why asking for sync got no answer (s.mu); linkSyncKick wakes the loop that asks.
 	linkSyncErr  string
@@ -273,7 +274,7 @@ func (s *Server) Done() <-chan struct{} { return s.stop }
 func (s *Server) Shutdown() {
 	s.stopOnce.Do(func() {
 		s.endCodes(true)
-		s.stopLink()
+		s.stopLinks()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if s.phone != nil {
@@ -325,7 +326,7 @@ func (s *Server) Sweep() {
 // new descriptor and new introduction points, so a removed key cannot use a
 // descriptor it cached. No key at all: no service.
 func (s *Server) reconfigure() error {
-	linked := s.linked() != nil
+	linked := s.linked()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.tor == nil {

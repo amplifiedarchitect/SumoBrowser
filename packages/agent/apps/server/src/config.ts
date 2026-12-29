@@ -16,6 +16,8 @@ const ServerConfigSchema = z.object({
   extensionPort: portSchema.nullable(),
   resourcesDir: z.string().min(1),
   executionDir: z.string().min(1),
+  /** The assistant's own data in this data folder (sumo-dir.ts). */
+  stateDir: z.string().min(1).optional(),
   /** Sumo's per-launch key; null only for a development server started by hand. */
   launchKey: z
     .string()
@@ -129,6 +131,7 @@ function projectServerConfig(
     extensionPort: null,
     resourcesDir: sidecar.directories.resources,
     executionDir: sidecar.directories.execution,
+    stateDir: sidecar.directories.state,
     ...readBrowserKeys(sidecar.ports.proxy),
     instanceSumoVersion: sidecar.instance.sumo_version,
     instanceChromiumVersion: sidecar.instance.chromium_version,

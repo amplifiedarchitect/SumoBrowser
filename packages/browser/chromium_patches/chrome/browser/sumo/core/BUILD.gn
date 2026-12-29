@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/core/BUILD.gn b/chrome/browser/sumo/core/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..68440f8aec8a23c98de0d0b4b474d6c02204a367
+index 0000000000000000000000000000000000000000..981eeb7b3db226b8d6b5af81c4f891f6d6ef55cb
 --- /dev/null
 +++ b/chrome/browser/sumo/core/BUILD.gn
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,106 @@
 +# Copyright 2024 The Chromium Authors
 +# Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
@@ -19,9 +19,7 @@ index 0000000000000000000000000000000000000000..68440f8aec8a23c98de0d0b4b474d6c0
 +  ]
 +
 +  public_deps = [ "//chrome/browser/sumo_update:buildflags" ]
-+  deps = [
-+    "//base",
-+  ]
++  deps = [ "//base" ]
 +}
 +
 +source_set("product") {
@@ -35,6 +33,7 @@ index 0000000000000000000000000000000000000000..68440f8aec8a23c98de0d0b4b474d6c0
 +  deps = [
 +    ":core",
 +    "//base",
++    "//chrome/common",
 +  ]
 +}
 +
@@ -97,16 +96,14 @@ index 0000000000000000000000000000000000000000..68440f8aec8a23c98de0d0b4b474d6c0
 +# Desktop toolbar and side panel only (its users are views code).
 +if (!is_android) {
 +  source_set("action_utils") {
-+    sources = [
-+      "sumo_action_utils.h",
-+    ]
++    sources = [ "sumo_action_utils.h" ]
 +
 +    deps = [
-+      "//chrome/browser/ui/side_panel",
 +      ":core",
 +      "//base",
 +      "//chrome/browser/ui:ui_features",
 +      "//chrome/browser/ui/actions:actions_headers",
++      "//chrome/browser/ui/side_panel",
 +      "//chrome/browser/ui/views/side_panel",
 +      "//chrome/common:chrome_features",
 +      "//ui/actions",

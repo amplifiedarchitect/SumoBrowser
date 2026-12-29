@@ -72,6 +72,7 @@ type harness struct {
 	now   time.Time
 	phone *httptest.Server
 	ctl   *httptest.Server
+	links fakeGroup // the other computers this one can link to
 }
 
 func newHarness(t *testing.T) *harness {

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_constants.h b/chrome/browser/sumo/server/sumo_server_constants.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..55a2972265f50d8cbd8d8d3e3e7d91b3c046e1ca
+index 0000000000000000000000000000000000000000..2ff8df81d484aa1b9899be32f55716dd2f091ece
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_constants.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,45 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -21,9 +21,6 @@ index 0000000000000000000000000000000000000000..55a2972265f50d8cbd8d8d3e3e7d91b3
 +// Interval between update checks
 +inline constexpr base::TimeDelta kUpdateCheckInterval = base::Minutes(15);
 +
-+// Maximum number of old versions to keep in the versions directory
-+inline constexpr int kMaxVersionsToKeep = 2;
-+
 +// Timeout for downloading update packages
 +inline constexpr base::TimeDelta kDownloadTimeout = base::Minutes(10);
 +
@@ -37,11 +34,15 @@ index 0000000000000000000000000000000000000000..55a2972265f50d8cbd8d8d3e3e7d91b3
 +inline constexpr size_t kMaxAppcastSize = 512 * 1024;  // 512 KB
 +
 +// Maximum size of update package (prevent disk exhaustion)
-+inline constexpr size_t kMaxUpdatePackageSize = 200 * 1024 * 1024;  // 200 MB
++inline constexpr size_t kMaxUpdatePackageSize = 32 * 1024 * 1024;  // 32 MB
 +
-+// Directory and file names
-+inline constexpr char kVersionsDirectoryName[] = "versions";
-+inline constexpr char kCurrentVersionFileName[] = "current_version";
++// Directory and file names (server_downloads.h)
++inline constexpr char kCodeDirectoryName[] = "code";
++inline constexpr char kReadyCodeFileName[] = "code_version";
++inline constexpr char kPackedCodeFileName[] = "server.code.gz";
++inline constexpr char kRuntimeVersionFileName[] = "bun_version.txt";
++inline constexpr char kProgramsDirectoryName[] = "versions";
++inline constexpr char kReadyProgramFileName[] = "current_version";
 +inline constexpr char kPendingUpdateDirectoryName[] = "pending_update";
 +inline constexpr char kDownloadFileName[] = "download.zip";
 +

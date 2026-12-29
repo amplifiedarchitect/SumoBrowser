@@ -26,6 +26,8 @@ export interface BuildAcpAgentPolicyInput {
   browserContext?: BrowserContext
   resourcesDir?: string | null
   sumoDir?: string | null
+  /** Holds the coding agents' own programs. */
+  programsDir?: string | null
 }
 
 export interface AcpAgentPolicy {
@@ -58,7 +60,7 @@ export async function buildAcpAgentPolicy(
       input.agent.type === 'custom'
         ? input.agent.customConfig?.command
         : undefined,
-    sumoDir: input.sumoDir,
+    sumoDir: input.programsDir ?? input.sumoDir,
     resourcesDir: input.resourcesDir,
     spawnEnv: buildSpawnEnvironment(input.agent, instructions),
   })

@@ -6,7 +6,7 @@ package link
 import (
 	"context"
 	"encoding/json"
-	"net"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,19 +24,50 @@ type fakeHost struct {
 	calls  []string
 	synced int // sync requests that reached the other computer
 	deny   bool
-	stop   chan struct{}
+	free   bool // not paired yet
+	gone   bool // does not answer
+	secret string
+	asked  int // requests to its model
 }
 
-func (f *fakeHost) Run(net.Listener) error { <-f.stop; return nil }
-func (f *fakeHost) Quit()                  { close(f.stop) }
-func (f *fakeHost) Status() LinkStatus     { return LinkStatus{Paired: true, Reachable: true} }
+func (f *fakeHost) Status() LinkStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return LinkStatus{Paired: !f.free, Reachable: !f.free && !f.gone, TorProgress: 100}
+}
+
+// fakeGroup gives each number a fakeHost; those it was not given are free.
+type fakeGroup map[int]*fakeHost
+
+func (g fakeGroup) Open(n int) (LinkHalf, error) {
+	if g[n] == nil {
+		g[n] = &fakeHost{code: 200, free: true, secret: fmt.Sprintf("secret%d", n)}
+	}
+	return g[n], nil
+}
+func (g fakeGroup) Close(int) {}
+func (g fakeGroup) Stop()     {}
 func (f *fakeHost) ReadCode(context.Context, string) (string, int, error) {
 	return "sumo-link://pair?v=1&onion=x.onion&seed=an+older+host+puts+one+in", 200, nil
 }
-func (f *fakeHost) Pair(context.Context, string, string) (int, error) { return 200, nil }
-func (f *fakeHost) Unpair() error                                     { return nil }
-func (f *fakeHost) AIPath() string                                    { return "/link/secret/ai/v1" }
-func (f *fakeHost) ServeAI(w http.ResponseWriter, _ *http.Request)    { w.WriteHeader(200) }
+func (f *fakeHost) Pair(context.Context, string, string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.free = false
+	return 200, nil
+}
+func (f *fakeHost) Unpair() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.free = true
+	return nil
+}
+func (f *fakeHost) AIPath() string { return "/link/" + f.secret + "/ai/v1" }
+func (f *fakeHost) ServeAI(w http.ResponseWriter, _ *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked++
+}
 func (f *fakeHost) ServeSync(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -81,12 +112,13 @@ func linkedHarness(t *testing.T) (*harness, *fakeHost) {
 	shorten(t, &linkSyncAskedEvery, 20*time.Millisecond)
 	shorten(t, &linkSyncOnEvery, 20*time.Millisecond)
 	h, _ := syncHarness(t)
-	f := &fakeHost{code: 200, stop: make(chan struct{})}
-	h.s.cfg.NewLink = func(string, []byte) (LinkHalf, error) { return f, nil }
-	if _, err := h.s.linkHelper(true); err != nil { // paired before, as after a restart
+	f := &fakeHost{code: 200, secret: "secret0"}
+	h.links = fakeGroup{0: f}
+	h.s.cfg.NewLinks = func(string, []byte) LinkGroup { return h.links }
+	if _, err := h.s.openLink(0); err != nil { // paired before, as after a restart
 		t.Fatal(err)
 	}
-	t.Cleanup(h.s.stopLink)
+	t.Cleanup(h.s.stopLinks)
 	return h, f
 }
 

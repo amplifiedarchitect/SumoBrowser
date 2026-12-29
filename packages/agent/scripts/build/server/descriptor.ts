@@ -4,6 +4,7 @@ import {
 } from '@sumo/build-server-tools'
 
 export const SERVER_BUNDLE_ENTRYPOINT = 'apps/server/src/compiled-bootstrap.ts'
+const SERVER_PROGRAM = 'apps/server/src/program.ts'
 
 // Sumo: no analytics. Error reporting is opt-in: no key is required to build,
 // CI builds get no placeholder key, and an unset SENTRY_DSN is baked in as ""
@@ -19,6 +20,7 @@ export const sumoServerBuildProduct: BuildProductDescriptor = {
   label: 'Sumo server',
   packageDir: 'apps/server',
   entrypoint: SERVER_BUNDLE_ENTRYPOINT,
+  program: SERVER_PROGRAM,
   distRoot: 'dist/prod/server',
   rawBinaryBaseName: 'sumo-server',
   stagedBinaryBaseName: 'sumo_server',

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_config_unittest.cc b/chrome/browser/sumo/server/sumo_server_config_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1fbbc134c42487c6e0f33da62a3e2d5242505ace
+index 0000000000000000000000000000000000000000..ee514617b71c2a585cd5cf6f1aa2f7a1b34773f5
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_config_unittest.cc
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,153 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -38,6 +38,7 @@ index 0000000000000000000000000000000000000000..1fbbc134c42487c6e0f33da62a3e2d52
 +
 +  config.paths.exe = base::FilePath(FILE_PATH_LITERAL("server"));
 +  config.paths.execution = base::FilePath(FILE_PATH_LITERAL("execution"));
++  config.paths.state = base::FilePath(FILE_PATH_LITERAL("state"));
 +
 +  config.identity.sumo_version = "1.2.3";
 +  config.identity.chromium_version = "140.0.0.0";
@@ -132,6 +133,8 @@ index 0000000000000000000000000000000000000000..1fbbc134c42487c6e0f33da62a3e2d52
 +  const base::DictValue* directories = root.FindDict("directories");
 +  ASSERT_NE(nullptr, directories);
 +  EXPECT_NE(nullptr, directories->FindString("execution"));
++  ASSERT_NE(nullptr, directories->FindString("state"));
++  EXPECT_EQ("state", *directories->FindString("state"));
 +
 +  EXPECT_NE(nullptr, root.FindDict("instance"));
 +}

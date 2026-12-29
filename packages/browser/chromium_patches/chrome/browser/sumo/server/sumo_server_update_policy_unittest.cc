@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_update_policy_unittest.cc b/chrome/browser/sumo/server/sumo_server_update_policy_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..08282ab4060a1d00090be05344c02f37eb70065d
+index 0000000000000000000000000000000000000000..262f777b056dd7097556ed8820abf186e4f57486
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_update_policy_unittest.cc
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,162 @@
 +// Copyright 2026 Amplified Architect
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
@@ -150,6 +150,18 @@ index 0000000000000000000000000000000000000000..08282ab4060a1d00090be05344c02f37
 +    EXPECT_FALSE(SupportsBrowser(*item, base::Version("160.5.8195.35")))
 +        << text;
 +  }
++}
++
++TEST(SumoServerRuntimeTest, CodeWaitsForTheRuntimeItNeeds) {
++  AppcastEnclosure code;
++  code.runtime = base::Version("1.3.10");
++  EXPECT_FALSE(SupportsRuntime(code, base::Version("1.3.9")));
++  EXPECT_TRUE(SupportsRuntime(code, base::Version("1.3.10")));
++  EXPECT_TRUE(SupportsRuntime(code, base::Version("1.4.0")));
++  // Unknown is never enough.
++  EXPECT_FALSE(SupportsRuntime(code, base::Version()));
++  code.runtime = base::Version();
++  EXPECT_FALSE(SupportsRuntime(code, base::Version("1.3.10")));
 +}
 +
 +}  // namespace

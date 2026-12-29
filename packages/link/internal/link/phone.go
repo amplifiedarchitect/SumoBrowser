@@ -38,7 +38,7 @@ func (s *Server) phoneHandler() http.Handler {
 	// memory); a chat's own body is held to less (agent.go).
 	limited := http.MaxBytesHandler(mux, phoneBodyMax)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.linked() != nil { // never a middle hop (linked.go); its onion is down too
+		if s.linked() { // never a middle hop (linked.go); its onion is down too
 			fail(w, http.StatusServiceUnavailable, errLinked.Error())
 			return
 		}
@@ -156,6 +156,11 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	if idx < 0 {
 		s.mu.Unlock()
 		fail(w, http.StatusUnauthorized, "this pairing code has expired or was already used")
+		return
+	}
+	if s.st.Pairings[idx].Kind == kindComputer && r.Header.Get(kindHeader) == kindPhone {
+		s.mu.Unlock() // as a computer it could not use the assistant, and nothing would say why
+		fail(w, http.StatusConflict, "this code is for a computer. On this PC, choose Code for a phone")
 		return
 	}
 	d := &Device{ID: keys.Token(8), ClientPub: pub, TokenHash: keys.Hash(req.Token),

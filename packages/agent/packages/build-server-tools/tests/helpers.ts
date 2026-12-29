@@ -12,6 +12,7 @@ export function testProduct(
     label: 'Test server',
     packageDir: 'apps/test-server',
     entrypoint: 'apps/test-server/src/main.ts',
+    program: 'apps/test-server/src/program.ts',
     distRoot: 'dist/prod/test-server',
     rawBinaryBaseName: 'test-server',
     stagedBinaryBaseName: 'test_server',

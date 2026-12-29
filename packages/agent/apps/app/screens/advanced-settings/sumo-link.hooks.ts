@@ -4,6 +4,7 @@ import { getSumoAdapter } from '@/lib/sumo/adapter'
 import {
   getLinkControl,
   type LinkDevice,
+  type LinkedComputer,
   type LinkLinked,
   type LinkPairing,
   type LinkStatus,
@@ -209,7 +210,7 @@ export function usePairCancel() {
 
 const LINKED_KEY = ['sumo-link-linked'] as const
 
-/** This computer linked to another one (Enter code). */
+/** The computers that this one is linked to (Enter code). */
 export function useLinked(running: boolean) {
   return useQuery({
     queryKey: LINKED_KEY,
@@ -219,32 +220,33 @@ export function useLinked(running: boolean) {
   })
 }
 
-const ASSISTANT_KEY = ['sumo-link-assistant'] as const
+const assistantKey = (id: number) => ['sumo-link-assistant', id] as const
 
-/** What the other computer's assistant says now; the SumoLink provider follows it. */
-export function useLinkAssistant(reachable: boolean) {
+/** What a linked computer's assistant says now; its provider follows it. */
+export function useLinkAssistant(computer: LinkedComputer | undefined) {
+  const id = computer?.id ?? 0
   return useQuery({
-    queryKey: ASSISTANT_KEY,
-    queryFn: () => syncLinkProvider({ ask: true }),
-    enabled: reachable,
+    queryKey: assistantKey(id),
+    queryFn: () => syncLinkProvider({ ask: id }),
+    enabled: computer?.state === 'connected',
     refetchInterval: 15_000,
   })
 }
 
 /**
  * Links this computer to the one showing the code (Tor: up to a few minutes),
- * and gives what that one's assistant says: SumoLink is a provider here then.
+ * and gives what that one's assistant says: it is a provider here then.
  */
 export function useLinkByCode() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (code: string) => {
-      await linkControl<{ linked: boolean }>('linked', {
+      const { id = 0 } = await linkControl<{ id?: number }>('linked', {
         method: 'POST',
         body: { code },
       })
-      const assistant = await syncLinkProvider({ ask: true }).catch(() => null)
-      queryClient.setQueryData(ASSISTANT_KEY, assistant)
+      const assistant = await syncLinkProvider({ ask: id }).catch(() => null)
+      queryClient.setQueryData(assistantKey(id), assistant)
       return assistant
     },
     onSuccess: () => {
@@ -254,16 +256,30 @@ export function useLinkByCode() {
   })
 }
 
+/** Gives a linked computer its name; its provider has it too. */
+export function useNameLinked() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: number; name: string }) => {
+      await linkControl(`linked/${id}`, { method: 'POST', body: { name } })
+      await syncLinkProvider().catch(() => null)
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: LINKED_KEY }),
+  })
+}
+
 export function useUnlink() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      await linkControl('linked', { method: 'DELETE' })
+    mutationFn: async ({ id, is_only }: LinkedComputer) => {
+      await linkControl(is_only ? 'linked' : `linked/${id}`, {
+        method: 'DELETE',
+      })
       // The provider goes with the link; if not now, the background removes it.
       await syncLinkProvider().catch(() => null)
     },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ASSISTANT_KEY })
+    onSuccess: (_, { id }) => {
+      queryClient.removeQueries({ queryKey: assistantKey(id) })
       queryClient.invalidateQueries({ queryKey: LINKED_KEY })
       queryClient.invalidateQueries({ queryKey: STATUS_KEY })
     },

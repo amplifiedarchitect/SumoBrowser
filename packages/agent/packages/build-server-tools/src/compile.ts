@@ -1,5 +1,6 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { runCommand } from './command'
 import { thirdPartyLicenses } from './licenses'
 import { log } from './log'
@@ -8,9 +9,10 @@ import type {
   BuildProductDescriptor,
   BuildTarget,
   CompiledServerBinary,
+  ResourceBuildProductDescriptor,
 } from './types'
 
-function tmpRoot(product: BuildProductDescriptor): string {
+function tmpRoot(product: ResourceBuildProductDescriptor): string {
   return join(product.distRoot, '.tmp')
 }
 
@@ -29,6 +31,18 @@ function bundledEntrypoint(product: BuildProductDescriptor): string {
     bundleDir(product),
     `${sourceBaseName.slice(0, -extension.length)}.js`,
   )
+}
+
+/** Sumo's own code, as the program embeds it. */
+function codePath(product: BuildProductDescriptor): string {
+  return join(tmpRoot(product), 'server.code')
+}
+
+/** The same code packed: all an update holds of the program. */
+export function packedCodePath(
+  product: ResourceBuildProductDescriptor,
+): string {
+  return join(tmpRoot(product), 'server.code.gz')
 }
 
 export function compiledBinaryPath(
@@ -62,6 +76,7 @@ async function bundleProduct(
         ]),
       ),
       __SUMO_VERSION__: JSON.stringify(version),
+      __SUMO_RUNTIME__: JSON.stringify(Bun.version),
     },
     external: [...(product.bundle?.external ?? [])],
     plugins: product.bundle?.plugins ?? [],
@@ -73,6 +88,10 @@ async function bundleProduct(
     throw new Error(`Failed to bundle ${product.label}:\n${error}`)
   }
   stripBuildPaths(bundleDir(product))
+  const code = readFileSync(bundledEntrypoint(product))
+  writeFileSync(codePath(product), code)
+  writeFileSync(packedCodePath(product), gzipSync(code, { level: 9 }))
+  writeFileSync(join(tmpRoot(product), 'bun_version.txt'), Bun.version)
   writeFileSync(
     join(tmpRoot(product), 'THIRD_PARTY_LICENSES.txt'),
     await thirdPartyLicenses(
@@ -82,25 +101,24 @@ async function bundleProduct(
   )
 }
 
-/**
- * `--compile` bundles the minified bundle again. Without --minify Bun renames a parameter `$` to a free-looking
- * `$<n>` and misses a function of that name declared further down: calls to the function then reach the parameter.
- */
+/** The program: its small start (program.ts) compiled into Bun, and Sumo's code embedded as it is, a file. */
 export function compileArgs(
-  entrypoint: string,
+  program: string,
+  code: string,
   outfile: string,
   target: BuildTarget,
-  externals: readonly string[] = [],
 ): string[] {
   return [
     'build',
     '--compile',
     '--minify',
-    entrypoint,
+    '--loader',
+    '.code:file',
+    program,
+    code,
     '--outfile',
     outfile,
     `--target=${target.bunTarget}`,
-    ...externals.map((external) => `--external=${external}`),
   ]
 }
 
@@ -112,10 +130,10 @@ async function compileTarget(
 ): Promise<string> {
   const binaryPath = compiledBinaryPath(product, target)
   const args = compileArgs(
-    bundledEntrypoint(product),
+    product.program,
+    codePath(product),
     binaryPath,
     target,
-    product.bundle?.external,
   )
   await runCommand('bun', args, env)
   await adHocSignMacBinary(target, binaryPath, env)
@@ -154,7 +172,7 @@ async function adHocSignMacBinary(
   )
 }
 
-/** Bundles once, then compiles the bundled entrypoint for each requested target. */
+/** Bundles once, then makes the program with that bundle for each requested target. */
 export async function compileProductBinaries(
   product: BuildProductDescriptor,
   targets: BuildTarget[],

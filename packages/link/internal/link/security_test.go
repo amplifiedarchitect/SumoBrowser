@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -392,9 +393,10 @@ func TestDeviceNamesArePrintable(t *testing.T) {
 // A body past phoneBodyMax is cut off before it fills the PC's memory.
 func TestPhoneBodiesHaveACap(t *testing.T) {
 	h := newHarness(t)
-	var n int64
+	var got atomic.Int64
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n, _ = io.Copy(io.Discard, r.Body)
+		n, _ := io.Copy(io.Discard, r.Body)
+		got.Store(n)
 	}))
 	defer model.Close()
 	token, _ := pairedPhone(t, h)
@@ -409,7 +411,7 @@ func TestPhoneBodiesHaveACap(t *testing.T) {
 			t.Fatalf("a %d-byte body went through", phoneBodyMax+(1<<20))
 		}
 	}
-	if n > phoneBodyMax {
+	if n := got.Load(); n > phoneBodyMax {
 		t.Fatalf("the model server got %d bytes", n)
 	}
 }

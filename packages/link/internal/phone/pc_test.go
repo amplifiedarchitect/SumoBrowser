@@ -22,19 +22,20 @@ import (
 // fakeOnions stands in for the PC's tor: valid v3 addresses, no network.
 type fakeOnions struct {
 	mu sync.Mutex
-	n  int
 	id map[string]string // key -> service id
 }
+
+var onions int // of every test PC: no two have the same one
 
 func (f *fakeOnions) AddOnion(key, _ string, _ []string) (tor.Onion, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	o := tor.Onion{}
 	if key == "" {
-		f.n++
-		key = fmt.Sprintf("ED25519-V3:key%d", f.n)
+		onions++
+		key = fmt.Sprintf("ED25519-V3:key%d", onions)
 		o.PrivateKey = key
-		f.id[key] = strings.Repeat(string(rune('a'+f.n)), 55) + "d"
+		f.id[key] = strings.Repeat(string(rune('b'+onions%24)), 55) + "d"
 	}
 	o.ServiceID = f.id[key]
 	return o, nil

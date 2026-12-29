@@ -261,6 +261,11 @@ class Computer:
             const groupId = await chrome.tabs.group({{tabIds: tab.id}});
             await chrome.tabGroups.update(groupId, {{title: {json.dumps(title)}}}) }})()""")
 
+    def group_own_tab(self, title):
+        self.js(f"""(async () => {{
+            const groupId = await chrome.tabs.group({{tabIds: (await chrome.tabs.getCurrent()).id}});
+            await chrome.tabGroups.update(groupId, {{title: {json.dumps(title)}}}) }})()""")
+
     def has_group(self, title):
         return self.js(f"chrome.tabGroups.query({{title: {json.dumps(title)}}}).then(async g => "
                        "g.length > 0 && (await chrome.tabs.query({groupId: g[0].id})).length > 0)")
@@ -365,7 +370,7 @@ def approve(host, other, stage):
     check(f"{stage} asked, not approved: nothing syncs", not other.has_bookmark(before))
     check(f"{stage} one click approves", host.click("Approve sync"))
     on = wait_for(lambda: other.read("sumo-sync-status").startswith("Syncing with"), 240, 2)
-    check(f"{stage} the linked computer syncs", on, other.read("sumo-sync-status"))
+    check(f"{stage} the linked computer syncs", on, other.read("sumo-sync-status") or "the page is now " + other.js("location.href"))
     check(f"{stage} what the host had arrives", arrives(other, before), arrives(other, before, 1))
     for a, b, way in ((host, other, "host to computer"), (other, host, "computer to host")):
         title = f"{way.replace(' ', '-')}-{stage}-{TAG}"
@@ -452,6 +457,9 @@ def run(a, local):
 
         other.go(SETTINGS)
         host.go(SETTINGS)
+        # A page that can't be synced, in a group that is: it stays when sync comes back.
+        other.group_own_tab(f"settings-{TAG}")
+        time.sleep(20)
         check("7 the host turns that computer's sync off", host.click("Turn off sync"))
         off = wait_for(lambda: "Not synced with the other computer" in other.read("sumo-sync-status"), 180, 2)
         check("7 the linked computer says so", off, other.read("sumo-sync-status"))

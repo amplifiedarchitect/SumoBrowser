@@ -1,6 +1,6 @@
 diff --git a/chrome/browser/sumo/server/sumo_appcast_parser.h b/chrome/browser/sumo/server/sumo_appcast_parser.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e0ac13072c9e07359cc3b8012c6db8c36f1d594
+index 0000000000000000000000000000000000000000..624b44283e6e524ac836eeaf8c44d4ef6ee58f57
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_appcast_parser.h
 @@ -0,0 +1,92 @@
@@ -20,8 +20,8 @@ index 0000000000000000000000000000000000000000..9e0ac13072c9e07359cc3b8012c6db8c
 +
 +namespace sumo_server {
 +
-+// Represents a single enclosure (download) in an appcast item.
-+// Each enclosure targets a specific OS/architecture combination.
++// Represents a single download in an appcast item: an enclosure, for one
++// OS/architecture combination, or the server's code, for all of them.
 +struct AppcastEnclosure {
 +  AppcastEnclosure();
 +  ~AppcastEnclosure();
@@ -35,9 +35,8 @@ index 0000000000000000000000000000000000000000..9e0ac13072c9e07359cc3b8012c6db8c
 +  std::string arch;       // "arm64", "x86_64"
 +  std::string signature;  // Ed25519 signature (base64)
 +  int64_t length = 0;
-+
-+  // Returns true if this enclosure matches the current platform and arch.
-+  bool MatchesCurrentPlatform() const;
++  // The oldest runtime the code works with (sumo:runtime).
++  base::Version runtime;
 +};
 +
 +// Represents a single item (version) in an appcast feed.
@@ -56,9 +55,8 @@ index 0000000000000000000000000000000000000000..9e0ac13072c9e07359cc3b8012c6db8c
 +  std::optional<base::Version> min_browser_version;
 +  base::Time pub_date;
 +  std::vector<AppcastEnclosure> enclosures;
-+
-+  // Returns the enclosure matching the current platform, or nullptr if none.
-+  const AppcastEnclosure* GetEnclosureForCurrentPlatform() const;
++  // The server's code alone, which the installed program runs (sumo:code).
++  std::optional<AppcastEnclosure> code;
 +};
 +
 +// Parses Sparkle-style appcast XML to extract version and download information.
@@ -76,6 +74,8 @@ index 0000000000000000000000000000000000000000..9e0ac13072c9e07359cc3b8012c6db8c
 +//         sparkle:edSignature="base64..."
 +//         length="12345678"
 +//         type="application/zip"/>
++//       <sumo:code url="https://..." sumo:runtime="1.3.10"
++//         sparkle:edSignature="base64..." length="1234567"/>
 +//     </item>
 +//   </channel>
 +// </rss>

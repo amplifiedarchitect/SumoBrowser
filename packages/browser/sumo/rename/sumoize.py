@@ -31,6 +31,7 @@ Idempotent: a second run changes nothing.
 """
 import argparse
 import fnmatch
+import gzip
 import io
 import re
 import struct
@@ -741,6 +742,8 @@ def dist_items(path, explicit=True):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for name in z.namelist():
                 yield f"{p}!{name}", z.read(name), Path(name).suffix.lower() in DIST_TEXT
+    elif p.suffix == ".gz":                          # the assistant's code, packed
+        yield f"{p}!", gzip.decompress(p.read_bytes()), True
     else:
         yield str(p), p.read_bytes(), p.suffix.lower() in DIST_TEXT or explicit
 

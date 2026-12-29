@@ -1,16 +1,15 @@
 diff --git a/chrome/browser/sumo/server/sumo_appcast_parser_unittest.cc b/chrome/browser/sumo/server/sumo_appcast_parser_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8af44eafd7f18243b0efbb003afc4d51528149fd
+index 0000000000000000000000000000000000000000..28897bdd9adffa00cff853f28f8d5f54a94e7d98
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_appcast_parser_unittest.cc
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,314 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/sumo/server/sumo_appcast_parser.h"
 +
-+#include "build/build_config.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
 +namespace sumo_server {
@@ -190,142 +189,50 @@ index 0000000000000000000000000000000000000000..8af44eafd7f18243b0efbb003afc4d51
 +}
 +
 +// =============================================================================
-+// Platform Matching
-+// =============================================================================
-+
-+TEST(AppcastEnclosureTest, MatchesCurrentPlatform) {
-+  AppcastEnclosure enclosure;
-+
-+#if BUILDFLAG(IS_MAC)
-+#if defined(ARCH_CPU_ARM64)
-+  enclosure.os = "macos";
-+  enclosure.arch = "arm64";
-+  EXPECT_TRUE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.arch = "x86_64";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#else
-+  enclosure.os = "macos";
-+  enclosure.arch = "x86_64";
-+  EXPECT_TRUE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.arch = "arm64";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#endif
-+#elif BUILDFLAG(IS_LINUX)
-+  enclosure.os = "linux";
-+  enclosure.arch = "x86_64";
-+  EXPECT_TRUE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.os = "macos";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#elif BUILDFLAG(IS_WIN)
-+  enclosure.os = "windows";
-+  enclosure.arch = "x86_64";
-+  EXPECT_TRUE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.os = "macos";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#endif
-+}
-+
-+TEST(AppcastEnclosureTest, DoesNotMatchWrongOS) {
-+  AppcastEnclosure enclosure;
-+
-+#if BUILDFLAG(IS_MAC)
-+  enclosure.os = "linux";
-+  enclosure.arch = "arm64";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.os = "windows";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#elif BUILDFLAG(IS_LINUX)
-+  enclosure.os = "macos";
-+  enclosure.arch = "x86_64";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.os = "windows";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#elif BUILDFLAG(IS_WIN)
-+  enclosure.os = "macos";
-+  enclosure.arch = "x86_64";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+
-+  enclosure.os = "linux";
-+  EXPECT_FALSE(enclosure.MatchesCurrentPlatform());
-+#endif
-+}
-+
-+TEST(AppcastItemTest, GetEnclosureForCurrentPlatform_ReturnsCorrectOne) {
-+  AppcastItem item;
-+  item.version = base::Version("1.0.0");
-+
-+  AppcastEnclosure mac_arm;
-+  mac_arm.os = "macos";
-+  mac_arm.arch = "arm64";
-+  mac_arm.url = "https://example.com/mac-arm.zip";
-+
-+  AppcastEnclosure mac_x64;
-+  mac_x64.os = "macos";
-+  mac_x64.arch = "x86_64";
-+  mac_x64.url = "https://example.com/mac-x64.zip";
-+
-+  AppcastEnclosure linux_x64;
-+  linux_x64.os = "linux";
-+  linux_x64.arch = "x86_64";
-+  linux_x64.url = "https://example.com/linux-x64.zip";
-+
-+  AppcastEnclosure windows_x64;
-+  windows_x64.os = "windows";
-+  windows_x64.arch = "x86_64";
-+  windows_x64.url = "https://example.com/windows-x64.zip";
-+
-+  item.enclosures = {mac_arm, mac_x64, linux_x64, windows_x64};
-+
-+  const AppcastEnclosure* match = item.GetEnclosureForCurrentPlatform();
-+
-+#if BUILDFLAG(IS_MAC) && defined(ARCH_CPU_ARM64)
-+  ASSERT_NE(nullptr, match);
-+  EXPECT_EQ("https://example.com/mac-arm.zip", match->url);
-+#elif BUILDFLAG(IS_MAC)
-+  ASSERT_NE(nullptr, match);
-+  EXPECT_EQ("https://example.com/mac-x64.zip", match->url);
-+#elif BUILDFLAG(IS_LINUX)
-+  ASSERT_NE(nullptr, match);
-+  EXPECT_EQ("https://example.com/linux-x64.zip", match->url);
-+#elif BUILDFLAG(IS_WIN)
-+  ASSERT_NE(nullptr, match);
-+  EXPECT_EQ("https://example.com/windows-x64.zip", match->url);
-+#endif
-+}
-+
-+TEST(AppcastItemTest, GetEnclosureForCurrentPlatform_ReturnsNullWhenNoMatch) {
-+  AppcastItem item;
-+  item.version = base::Version("1.0.0");
-+
-+  // Add enclosures that don't match any platform this test runs on
-+  AppcastEnclosure fake_os;
-+  fake_os.os = "fakeos";
-+  fake_os.arch = "arm64";
-+
-+  item.enclosures = {fake_os};
-+
-+  const AppcastEnclosure* match = item.GetEnclosureForCurrentPlatform();
-+  EXPECT_EQ(nullptr, match);
-+}
-+
-+TEST(AppcastItemTest, GetEnclosureForCurrentPlatform_ReturnsNullWhenEmpty) {
-+  AppcastItem item;
-+  item.version = base::Version("1.0.0");
-+  item.enclosures = {};
-+
-+  const AppcastEnclosure* match = item.GetEnclosureForCurrentPlatform();
-+  EXPECT_EQ(nullptr, match);
-+}
-+
-+// =============================================================================
 +// Edge Cases
 +// =============================================================================
++
++// The server's code beside whole programs: an older Sumo reads the enclosures.
++TEST(SumoAppcastParserTest, ReadsTheServersCode) {
++  const char kCodeXml[] = R"(
++<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:sumo="urn:sumo:update">
++  <channel>
++    <item>
++      <sparkle:version>1.0.0</sparkle:version>
++      <enclosure url="https://example.com/windows.zip"
++                 sparkle:os="windows" sparkle:arch="x86_64"
++                 sparkle:edSignature="program==" length="400" type="application/zip" />
++      <sumo:code url="https://example.com/code.zip"
++                 sumo:runtime="1.3.10"
++                 sparkle:edSignature="code==" length="25" type="application/zip" />
++    </item>
++  </channel>
++</rss>)";
++  const auto item = SumoAppcastParser::ParseLatestItem(kCodeXml);
++  ASSERT_TRUE(item.has_value());
++  ASSERT_EQ(1u, item->enclosures.size());
++  EXPECT_EQ("https://example.com/windows.zip", item->enclosures[0].url);
++  ASSERT_TRUE(item->code.has_value());
++  EXPECT_EQ("https://example.com/code.zip", item->code->url);
++  EXPECT_EQ("code==", item->code->signature);
++  EXPECT_EQ(25, item->code->length);
++  EXPECT_EQ(base::Version("1.3.10"), item->code->runtime);
++}
++
++TEST(SumoAppcastParserTest, AFeedOfAnOlderReleaseNamesNoCode) {
++  const char kXml[] = R"(
++<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
++  <channel>
++    <item>
++      <sparkle:version>1.0.0</sparkle:version>
++      <enclosure url="https://example.com/windows.zip" />
++    </item>
++  </channel>
++</rss>)";
++  const auto item = SumoAppcastParser::ParseLatestItem(kXml);
++  ASSERT_TRUE(item.has_value());
++  EXPECT_FALSE(item->code.has_value());
++}
 +
 +TEST(SumoAppcastParserTest, HandlesWhitespaceInVersion) {
 +  const char kWhitespaceXml[] = R"(

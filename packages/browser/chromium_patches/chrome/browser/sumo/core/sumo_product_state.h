@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/core/sumo_product_state.h b/chrome/browser/sumo/core/sumo_product_state.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..1240191f5e871226206d101d8bb1226304c07e34
+index 0000000000000000000000000000000000000000..dbeddf37b17234630aaa4fd81f8e54143aab962c
 --- /dev/null
 +++ b/chrome/browser/sumo/core/sumo_product_state.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -18,7 +18,8 @@ index 0000000000000000000000000000000000000000..1240191f5e871226206d101d8bb12263
 +
 +// Resolves the durable state root shared by Chromium and the selected
 +// product's sidecars. Product-specific environment overrides let development
-+// launchers keep every process on the same non-production installation.
++// launchers keep every process on the same non-production installation. A data
++// folder given with --user-data-dir has a state root of its own, inside it.
 +base::FilePath GetProductStateDirectory(Product product);
 +
 +}  // namespace sumo

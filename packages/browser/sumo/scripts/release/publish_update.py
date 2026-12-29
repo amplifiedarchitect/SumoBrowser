@@ -96,7 +96,8 @@ ENGINES = PKG / "resources/binaries/sumo_server"    # build_sumo_agent.sh --serv
 # The engine's targets as its updater names them (sumo_appcast_parser.cc: sparkle:os, sparkle:arch).
 ENGINE_TARGETS = {"windows-x64": ("windows", "x86_64"), "linux-x64": ("linux", "x86_64"),
                   "darwin-arm64": ("macos", "arm64"), "darwin-x64": ("macos", "x86_64")}
-ENGINE_ARCHIVE_MAX = 200 * 1024 * 1024  # kMaxUpdatePackageSize: the browser downloads no larger one
+ENGINE_ARCHIVE_MAX = 200 * 1024 * 1024  # what a Sumo before release 11 downloads at most
+CODE_ARCHIVE_MAX = 32 * 1024 * 1024     # kMaxUpdatePackageSize: the browser downloads no larger one
 STORE_NOTES_MAX = 1500  # Partner Center's "What's new in this version"
 
 
@@ -262,25 +263,25 @@ def cmd_extension(a):
     print(f"[publish] extensions: {a.id} {a.version} (Sumo {min_browser} and newer)")
 
 
-def engine_archive(engine: Path, exe: str, version: str, out: Path):
-    """The archive the engine updater unpacks into versions/<version>/: the staged folder as the browser ships it."""
-    program = engine / f"resources/bin/sumo_server{exe}"
-    for need in (program, engine / "resources/db/migrations"):
-        if not need.exists():
-            die(f"{need}: missing (build_sumo_agent.sh --server stages the engine)")
-    # The program holds the one Bun an engine needs; a second one is 100 MB for nothing.
-    if extra := [p.name for p in program.parent.rglob("*") if p.is_file() and p != program]:
-        die(f"{program.parent}: {', '.join(extra)} beside the program (staged by an older build_sumo_agent.sh?)")
-    # The updater asks the program for its version and refuses an archive whose feed says another.
+def check_version(program: Path, version: str, code: Path | None = None):
+    """The updater asks for the version and refuses an archive whose feed says another."""
+    args = [str(program)]
+    if code:
+        windows = program.suffix == ".exe" and shutil.which("wslpath")
+        args.append("--code=" + (subprocess.check_output(["wslpath", "-w", str(code)], text=True).strip() if windows else str(code)))
     try:
-        says = subprocess.run([str(program), "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+        says = subprocess.run([*args, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
     except OSError as e:
         die(f"{program} does not run here, so its version can't be checked ({e.strerror})")
     if says != version:
-        die(f"{program} is version {says or '?'}, not {version}")
+        die(f"{code or program} is version {says or '?'}, not {version}")
+
+
+def pack_resources(folder: Path, out: Path):
+    """The archive the updater unpacks into <version>/."""
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(p for p in (engine / "resources").rglob("*") if p.is_file()):
-            name = p.relative_to(engine).as_posix()
+        for p in sorted(p for p in (folder / "resources").rglob("*") if p.is_file()):
+            name = p.relative_to(folder).as_posix()
             entry = zipfile.ZipInfo(name)          # a fixed date: the same files give the same archive
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.create_system = 3                # Unix, so the mode below (Linux needs it) counts
@@ -288,6 +289,31 @@ def engine_archive(engine: Path, exe: str, version: str, out: Path):
             entry.file_size = p.stat().st_size
             with p.open("rb") as src, z.open(entry, "w") as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
+
+
+def code_archive(code: Path, program: Path, version: str, out: Path) -> str:
+    """Sumo's own code alone, which the installed program runs. Returns the Bun it needs."""
+    for need in ("server.code.gz", "bun_version.txt", "db/migrations"):
+        if not (code / "resources" / need).exists():
+            die(f"{code}/resources/{need}: missing (build_sumo_agent.sh --server stages an update's code)")
+    check_version(program, version, code / "resources/server.code.gz")
+    pack_resources(code, out)
+    if out.stat().st_size > CODE_ARCHIVE_MAX:
+        die(f"{out.name}: {out.stat().st_size} bytes; the browser downloads at most {CODE_ARCHIVE_MAX}")
+    return (code / "resources/bun_version.txt").read_text().strip()
+
+
+def engine_archive(engine: Path, exe: str, version: str, out: Path):
+    """The whole program: the staged folder as the browser ships it. A Sumo before release 11 updates with it."""
+    program = engine / f"resources/bin/sumo_server{exe}"
+    for need in (program, engine / "resources/db/migrations"):
+        if not need.exists():
+            die(f"{need}: missing (build_sumo_agent.sh --server stages the engine)")
+    # The program holds the one Bun an engine needs; a second one is 100 MB for nothing.
+    if extra := [p.name for p in program.parent.rglob("*") if p.is_file() and p != program]:
+        die(f"{program.parent}: {', '.join(extra)} beside the program (staged by an older build_sumo_agent.sh?)")
+    check_version(program, version)
+    pack_resources(engine, out)
     if out.stat().st_size > ENGINE_ARCHIVE_MAX:
         die(f"{out.name}: {out.stat().st_size} bytes; the browser downloads at most {ENGINE_ARCHIVE_MAX}")
 
@@ -299,8 +325,9 @@ def cmd_server(a):
         die(f"--version {a.version!r}: the engine's own version, e.g. 0.0.216")
     assets, assets_url = release_assets(a)
     enclosures = []
+    targets = a.target or ["windows-x64", "linux-x64"]
     with tempfile.TemporaryDirectory(dir=assets.parent) as tmp:
-        for target in a.target or ("windows-x64", "linux-x64"):
+        for target in targets:
             system, arch = ENGINE_TARGETS[target]
             name = f"sumo-server-{target}-{a.version}.zip"
             archive = Path(tmp) / name
@@ -312,6 +339,18 @@ def cmd_server(a):
                  sparkle:edSignature="{sign_b64(key, data)}"
                  length="{len(data)}" type="application/zip" />""")
             print(f"[publish] engine {a.version} for {target}: {name}, {len(data)} bytes")
+        # Its own element: an older Sumo passes over it, and takes the first enclosure of its system.
+        name = f"sumo-server-code-{a.version}.zip"
+        archive = Path(tmp) / name
+        program = Path(a.engines) / targets[0] / ("resources/bin/sumo_server" + (".exe" if ENGINE_TARGETS[targets[0]][0] == "windows" else ""))
+        runtime = code_archive(Path(a.engines) / "code", program, a.version, archive)
+        data = archive.read_bytes()
+        add_asset(assets, archive, name)
+        enclosures.append(f"""      <sumo:code url={quoteattr(assets_url + name)}
+                 sumo:runtime="{runtime}"
+                 sparkle:edSignature="{sign_b64(key, data)}"
+                 length="{len(data)}" type="application/zip" />""")
+        print(f"[publish] its code alone, for Bun {runtime} and newer: {name}, {len(data)} bytes")
     site = Path(a.site) / "server"
     site.mkdir(parents=True, exist_ok=True)
     # sumo_appcast_parser.cc reads this; every element on its own line (its reader skips one that touches the last).
@@ -453,6 +492,12 @@ def notes_text(md: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def store_notes(md: str) -> str:
+    """The newest release's part of the notes; the whole page for a first release."""
+    newest = re.search(r"^## Release \d+\n(.*?)(?=^## |\Z)", md, re.M | re.S)
+    return notes_text(newest[1] if newest else md)
+
+
 def release_notes() -> Path:
     """This release's notes file (notes/<feature version>.md): What's New, the appcast and the Store read it."""
     notes = NOTES / f"{feature_version()}.md"
@@ -518,6 +563,12 @@ def cmd_aptkey(a):
     print(apt_key_id(home))
 
 
+def apt_others(packages: bytes, name: str) -> bytes:
+    """The entries of a Packages list, without the package called `name`."""
+    entries = [e.strip(b"\n") for e in re.split(rb"\n\s*\n", packages) if e.strip()]
+    return b"".join(e + b"\n\n" for e in entries if not re.search(rb"^Package: " + name.encode() + rb"$", e, re.M))
+
+
 def cmd_apt(a):
     home, site, deb = Path(a.gnupghome), Path(a.site), Path(a.deb)
     check_key_path(home)
@@ -525,7 +576,7 @@ def cmd_apt(a):
         die(f"{deb}: not a .deb")
     key = apt_key_id(home)
     assets, assets_url = release_assets(a)
-    tag = assets_url.rstrip("/").rsplit("/", 1)[1]
+    tag = "/".join(filter(None, (a.pool, assets_url.rstrip("/").rsplit("/", 1)[1])))
     repo = site / "linux/apt"
     # The .deb is listed under pool/<tag>/ and lives on GitHub: the server redirects pool/<tag>/<file> to
     # <releases>/download/<tag>/<file> (site/caddy). It sits in pool/ only while apt-ftparchive reads it.
@@ -539,10 +590,25 @@ def cmd_apt(a):
     # Packages + Release by apt's own archive tool (paths relative to the repository root).
     packages = subprocess.run(["apt-ftparchive", "packages", "pool"], cwd=repo, check=True,
                               capture_output=True).stdout
-    (binary / "Packages").write_bytes(packages)
-    subprocess.run(["gzip", "-9nkf", str(binary / "Packages")], check=True)
+    if a.others:                                  # the repository holds more than this package: the rest stays listed
+        name = re.search(rb"^Package: (\S+)$", packages, re.M)[1].decode()
+        packages = apt_others(Path(a.others).read_bytes(), name) + packages
     add_asset(assets, deb, deb.name)
     shutil.rmtree(repo / "pool")
+    apt_lists(site, home, packages)
+    print(f"apt: {deb.name} -> {assets_url}{deb.name} (pool/{tag}/), {dist}/{{Release,InRelease,Release.gpg}}, "
+          f"key {key[-16:]}")
+    if a.appimage:
+        publish_appimage(Path(a.appimage), site, assets, assets_url)
+
+
+def apt_lists(site: Path, home: Path, packages: bytes) -> None:
+    """The signed repository with exactly these entries, its key and its source file, under `site`."""
+    key, dist = apt_key_id(home), site / "linux/apt/dists" / APT_SUITE
+    binary = dist / "main/binary-amd64"
+    binary.mkdir(parents=True, exist_ok=True)
+    (binary / "Packages").write_bytes(packages)
+    subprocess.run(["gzip", "-9nkf", str(binary / "Packages")], check=True)
     opts = [f"-oAPT::FTPArchive::Release::{k}={v}" for k, v in (
         ("Origin", "Sumo"), ("Label", "Sumo"), ("Suite", APT_SUITE), ("Codename", APT_SUITE),
         ("Architectures", "amd64"), ("Components", "main"),
@@ -572,10 +638,6 @@ def cmd_apt(a):
         "Components: main\n"
         "Architectures: amd64\n"
         "Signed-By: /usr/share/keyrings/sumo-archive-keyring.gpg\n")
-    print(f"apt: {deb.name} -> {assets_url}{deb.name} (pool/{tag}/), {dist}/{{Release,InRelease,Release.gpg}}, "
-          f"key {key[-16:]}")
-    if a.appimage:
-        publish_appimage(Path(a.appimage), site, assets, assets_url)
 
 
 APPIMAGE_LATEST = "Sumo-latest-x86_64.AppImage"
@@ -619,7 +681,7 @@ def cmd_store(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     notes = release_notes()
-    text = notes_text(notes.read_text())
+    text = store_notes(notes.read_text())
     if len(text) > STORE_NOTES_MAX:
         die(f"{notes.name}: {len(text)} characters; the Store takes {STORE_NOTES_MAX}")
     cmd = [sys.executable, str(PKG / "sumo/scripts/make-msix.py"), "--sign", "none", "--out", str(out),
@@ -694,6 +756,8 @@ def main(argv=None):
     for k in ("--gnupghome", "--site", "--deb"):
         s.add_argument(k, required=True)
     s.add_argument("--appimage", help="also publish this official AppImage and its .zsync as the latest")
+    s.add_argument("--others", help="the Packages list that is live: every other package in it stays")
+    s.add_argument("--pool", default="", help="a folder in pool/ for a product with a GitHub repository of its own")
     assets_args(s)
     s.set_defaults(f=cmd_apt)
     a = ap.parse_args(argv)

@@ -78,7 +78,10 @@ export interface ResourceBuildProductDescriptor extends ProductBuildSpec {
 }
 
 export interface BuildProductDescriptor extends ResourceBuildProductDescriptor {
+  /** Sumo's own code starts here. */
   entrypoint: string
+  /** The compiled program starts here, and loads that code. */
+  program: string
   rawBinaryBaseName: string
   bundle?: BundleOptions
 }

@@ -27,21 +27,62 @@ export interface LinkStatus {
 }
 
 /** GET /control/linked: this computer linked to another one. */
+/** One computer that this one is linked to. */
+export interface LinkedComputer {
+  id: number
+  /** "" until the user gives it one */
+  name: string
+  state: 'connected' | 'connecting' | 'unreachable'
+  /** the one computer that this one can sync with */
+  can_sync: boolean
+  /** its assistant model, on this computer only */
+  ai_url?: string
+  /** from an older helper, which links to one and keeps no name */
+  is_only?: boolean
+}
+
+/** The name it goes by here. */
+export function linkedName(computer: Pick<LinkedComputer, 'id' | 'name'>) {
+  return (
+    computer.name || (computer.id ? `SumoLink ${computer.id + 1}` : 'SumoLink')
+  )
+}
+
 export interface LinkLinked {
   linked: boolean
+  computers?: LinkedComputer[]
+  /** of the first computer, as error and ai_url: a helper that knows one gives only these */
   reachable: boolean
   tor_progress: number
   error?: string
-  /** this computer's sync goes to the other one's chain */
+  /** this computer's sync goes to the chain of the one it can sync with */
   sync: boolean
   /**
-   * Sync with the other computer: "asking" (not delivered yet), "asked" (the
+   * Sync with that computer: "asking" (not delivered yet), "asked" (the
    * person there has not approved it), "on", or none.
    */
   sync_state?: 'asking' | 'asked' | 'on'
   sync_error?: string
   /** the other computer's assistant model, on this computer only */
   ai_url?: string
+}
+
+export function linkedComputers(
+  linked: LinkLinked | null | undefined,
+): LinkedComputer[] {
+  if (!linked?.linked) return []
+  return (
+    linked.computers ?? [
+      {
+        id: 0,
+        name: '',
+        state: linked.reachable ? 'connected' : 'connecting',
+        can_sync: true,
+        ai_url: linked.ai_url,
+        is_only: true,
+      },
+    ]
+  )
 }
 
 export interface LinkDevice {

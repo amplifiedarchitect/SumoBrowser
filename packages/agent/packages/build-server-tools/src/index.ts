@@ -13,7 +13,11 @@ export {
 } from './assets'
 export { parseAssetBuildArgs, parseBuildArgs } from './cli'
 export { runCommand } from './command'
-export { compiledBinaryPath, compileProductBinaries } from './compile'
+export {
+  compiledBinaryPath,
+  compileProductBinaries,
+  packedCodePath,
+} from './compile'
 export { loadBuildConfig } from './config'
 export { thirdPartyLicenses } from './licenses'
 export { getTargetRules, loadManifest } from './manifest'

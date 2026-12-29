@@ -18,6 +18,7 @@ import type { LlmProviderConfig } from '@/lib/llm-providers/types'
 import { track } from '@/lib/metrics/track'
 import { useLlmProviders } from '@/modules/llm-providers/llm-providers.hooks'
 import { useAgentServerUrl } from '@/modules/sumo/agent-server-url.hooks'
+import { linkSettingsPath } from '../advanced-settings/sumo-link.helpers'
 import { AddProviderSection } from './AddProviderSection'
 import { AddProviderDialogs, useAddProvider } from './add-provider.hooks'
 import { ConfiguredTargetsList } from './ConfiguredTargetsList'
@@ -64,7 +65,13 @@ export const SumoAiPane: FC = () => {
   const addProvider = useAddProvider({ providers, saveProvider })
   const { oauthFlows } = addProvider
 
+  // Linked computers are added, named and removed on the SumoLink card.
+  const openLinkSettings = () => {
+    window.location.hash = new URL(linkSettingsPath(), location.href).hash
+  }
+
   const handleEditProvider = (provider: LlmProviderConfig) => {
+    if (provider.type === 'sumo-link') return openLinkSettings()
     setEditingProvider(provider)
     setIsEditDialogOpen(true)
   }
@@ -197,6 +204,7 @@ export const SumoAiPane: FC = () => {
         onCreateAgent={addProvider.onCreateAgent}
         onCreateCustomAgent={addProvider.onCreateCustomAgent}
         onUseTemplate={addProvider.onUseTemplate}
+        onLinkComputer={openLinkSettings}
       />
 
       <AddProviderDialogs controller={addProvider} />

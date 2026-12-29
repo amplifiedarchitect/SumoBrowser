@@ -1,5 +1,5 @@
 diff --git a/components/saved_tab_groups/internal/saved_tab_group_sync_bridge.cc b/components/saved_tab_groups/internal/saved_tab_group_sync_bridge.cc
-index 9bd5ed6eadf515e7a85a7559b8b722995d71cb90..74a35fb49306f79fc5098becd5047ec44ab0d9ec 100644
+index 9bd5ed6eadf515e7a85a7559b8b722995d71cb90..22128dc290cbb26dafa999c75d1f594dba69f42d 100644
 --- a/components/saved_tab_groups/internal/saved_tab_group_sync_bridge.cc
 +++ b/components/saved_tab_groups/internal/saved_tab_group_sync_bridge.cc
 @@ -304,45 +304,13 @@
@@ -50,3 +50,21 @@ index 9bd5ed6eadf515e7a85a7559b8b722995d71cb90..74a35fb49306f79fc5098becd5047ec4
    // Reset the cache guids for groups and tabs on sign-out.
    UpdateLocalCacheGuidForGroups(ongoing_write_batch_.get());
  }
+@@ -835,8 +803,16 @@
+       // Resolve the conflict by merging the sync and local data. Once finished,
+       // write the result to the store and update sync with the new merged
+       // result if appropriate.
++      SavedTabGroupTab remote_tab = DataToSavedTabGroupTab(data);
++      // Sumo: a page that can't be synced was turned into the new tab page
++      // here, and MergeRemoteTab() would open that in place of the page.
++      if (!IsURLValidForSavedTabGroups(GURL(data.specifics().tab().url()))) {
++        const SavedTabGroupTab* open_tab = existing_group->GetTab(tab_guid);
++        remote_tab.SetURL(open_tab->url());
++        remote_tab.SetTitle(open_tab->title());
++      }
+       const SavedTabGroupTab* merged_tab =
+-          model_wrapper_->MergeRemoteTab(DataToSavedTabGroupTab(data));
++          model_wrapper_->MergeRemoteTab(remote_tab);
+       data = SavedTabGroupTabToData(*merged_tab);
+ 
+       // Write result to the store.

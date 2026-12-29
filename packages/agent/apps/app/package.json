@@ -2,7 +2,7 @@
   "name": "@sumo/app",
   "description": "manifest.json description",
   "private": true,
-  "version": "0.0.232",
+  "version": "0.0.233",
   "type": "module",
   "scripts": {
     "dev": "bun --env-file=../../.env.development wxt",

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/server_updater.h b/chrome/browser/sumo/server/server_updater.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..e378c110555700d8cb54696f67669e82e59d62d9
+index 0000000000000000000000000000000000000000..7dc922d3801a0b3db4b0fab60cf442fb00fdde3d
 --- /dev/null
 +++ b/chrome/browser/sumo/server/server_updater.h
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,42 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -27,10 +27,6 @@ index 0000000000000000000000000000000000000000..e378c110555700d8cb54696f67669e82
 +
 +  // Returns true if currently checking or downloading an update.
 +  virtual bool IsUpdateInProgress() const = 0;
-+
-+  // Health-confirmed activation, distinct from download completion. Allows
-+  // cleanup after handoff; download-only implementations need no action.
-+  virtual void OnServerActivated() {}
 +
 +  // Compatibility path accessors. The production manager resolves one complete
 +  // installation in ServerVersionStore before an updater even exists.

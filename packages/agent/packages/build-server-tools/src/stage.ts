@@ -142,6 +142,30 @@ async function stageLocalRule(
   }
 }
 
+/** What an update holds, the same for every system: the packed code and the program's local resources. */
+export async function stageUpdateCode(
+  product: ResourceBuildProductDescriptor,
+  packedCode: string,
+  target: BuildTarget,
+  rules: ResourceRule[],
+  sourceRoot: string,
+): Promise<void> {
+  const rootDir = join(product.distRoot, 'code')
+  const resources = join(rootDir, 'resources')
+  await rm(rootDir, { recursive: true, force: true })
+  await mkdir(resources, { recursive: true })
+  await cp(packedCode, join(resources, 'server.code.gz'))
+  for (const rule of rules) {
+    if (rule.source.type !== 'local') continue
+    await stageLocalRule(
+      resolveDestination(rootDir, rule.destination),
+      sourceRoot,
+      rule,
+      target,
+    )
+  }
+}
+
 export async function stageTargetArtifact(
   product: ResourceBuildProductDescriptor,
   compiledBinaryPath: string,

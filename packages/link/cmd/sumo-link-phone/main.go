@@ -11,8 +11,9 @@
 // Its first line of stdin is the key that state.bin (the pairing) is encrypted with, 64 hex characters: the app
 // keeps it in the phone's key store. Never an argument: those show in the process list.
 //
-// It prints "READY <port>" once listening on 127.0.0.1 (another port if that one is taken), logs to
-// stderr, and exits when stdin closes (the app died) or on POST /link/<secret>/quit, stopping tor first.
+// It prints "READY <port>" once listening on 127.0.0.1 (another port if that one is taken), then answers the lines
+// that open and close the links to other PCs (phone.Group.Do), logs to stderr, and exits when stdin closes (the app
+// died) or on POST /link/<secret>/quit, stopping tor first.
 package main
 
 import (
@@ -20,9 +21,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
-	"io"
 	"log"
-	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -56,33 +55,34 @@ func main() {
 	if *linker != "" {
 		cfg.Launcher = []string{*linker}
 	}
-	h, err := phone.New(cfg)
+	links := phone.NewGroup(cfg)
+	at, err := links.Open(0, *port)
 	if err != nil {
 		log.Fatalf("start: %v", err)
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
-	if err != nil && *port != 0 {
-		log.Printf("port %d: %v; taking a free one", *port, err)
-		ln, err = net.Listen("tcp", "127.0.0.1:0")
-	}
-	if err != nil {
-		log.Fatalf("listen: %v", err)
-	}
 	log.Printf("%s listening", version)
-	fmt.Printf("READY %d\n", ln.Addr().(*net.TCPAddr).Port)
+	fmt.Printf("READY %d\n", at)
 
-	// The app holds our stdin: when it dies, stdin reaches EOF.
+	// The app asks for its other PCs on our stdin and holds it: when the app dies, stdin reaches EOF.
+	gone := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(io.Discard, stdin)
-		log.Printf("stdin closed: quitting")
-		h.Quit()
+		defer close(gone)
+		for {
+			line, err := stdin.ReadString('\n')
+			if err != nil {
+				log.Printf("stdin closed: quitting")
+				return
+			}
+			fmt.Println(links.Do(line))
+		}
 	}()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	go func() { <-sig; h.Quit() }()
-
-	if err := h.Run(ln); err != nil {
-		log.Fatalf("serve: %v", err)
+	select {
+	case <-gone:
+	case <-sig:
+	case <-links.Over(0):
 	}
+	links.Stop()
 	log.Printf("stopped")
 }

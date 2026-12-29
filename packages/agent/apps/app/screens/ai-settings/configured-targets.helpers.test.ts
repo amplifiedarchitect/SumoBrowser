@@ -114,11 +114,12 @@ describe('buildProviderActions', () => {
     ])
   })
 
-  it('leaves SumoLink’s provider to the link: no edit, no delete', () => {
+  it('leaves the removal of a linked computer’s provider to its link', () => {
     const link = { ...provider, type: 'sumo-link' as const }
     expect(providerActions({ provider: link }).map((a) => a.label)).toEqual([
       'Set as default',
       'Test connection',
+      'Edit',
     ])
   })
 

@@ -37,6 +37,7 @@ function render() {
       onCreateAgent: () => {},
       onCreateCustomAgent: () => {},
       onUseTemplate: () => {},
+      onLinkComputer: () => {},
     }),
   )
 }

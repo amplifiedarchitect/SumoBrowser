@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_update_policy.h b/chrome/browser/sumo/server/sumo_server_update_policy.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..08c1c94602c6023181051f8b43c1c2669b9f89c1
+index 0000000000000000000000000000000000000000..900bedc6ba1114741d3f86d9f030317507250380
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_update_policy.h
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,45 @@
 +// Copyright 2026 Amplified Architect
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
@@ -32,10 +32,16 @@ index 0000000000000000000000000000000000000000..08c1c94602c6023181051f8b43c1c266
 +// sumo:minimumBrowserVersion), or names a lowest version that can't be read.
 +bool SupportsBrowser(const AppcastItem& item, const base::Version& browser);
 +
-+// True only if `signature` (base64) is the Ed25519 signature of the file's bytes
-+// by the private half of `public_key` (base64). Reads the whole file: call it
-+// where blocking is allowed. An empty key, as in a build from the source,
-+// verifies nothing.
++// False when `code` needs a newer runtime than `installed`, the one in the
++// installed program, or either is unknown. Only a browser update brings a
++// runtime, so such an update waits for it.
++bool SupportsRuntime(const AppcastEnclosure& code,
++                     const base::Version& installed);
++
++// True only if `signature` (base64) is the Ed25519 signature of the file's
++// bytes by the private half of `public_key` (base64). Reads the whole file:
++// call it where blocking is allowed. An empty key, as in a build from the
++// source, verifies nothing.
 +bool VerifyArchiveSignature(const base::FilePath& archive,
 +                            std::string_view signature,
 +                            std::string_view public_key);

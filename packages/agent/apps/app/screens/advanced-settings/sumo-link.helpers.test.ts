@@ -71,7 +71,7 @@ describe('SumoLink helpers', () => {
   })
 
   it('says connected while linked and reachable, and what is missing', () => {
-    const up = { enabled: true, linked: { reachable: true } }
+    const up = { enabled: true, computer: { state: 'connected' as const } }
     expect(
       describeLinkProvider(
         { ...up, assistant: { state: 'ready', model: 'gpt-5' } },
@@ -86,18 +86,30 @@ describe('SumoLink helpers', () => {
     ).toContain('no assistant set up')
     expect(
       describeLinkProvider(
-        { ...up, linked: { reachable: false }, assistant: undefined },
+        { ...up, computer: { state: 'connecting' }, assistant: undefined },
         'm',
       ),
     ).toBe('Connecting to the other computer…')
     expect(
       describeLinkProvider({ ...up, enabled: false, assistant: null }, 'm'),
     ).toContain('SumoLink is off')
-    expect(describeLinked({ reachable: true }, null).tone).toBe('ok')
-    expect(describeLinked({ reachable: false }, null).tone).toBe('wait')
-    expect(describeLinked({ reachable: true }, { state: 'closed' }).text).toBe(
-      'Linked, but Sumo is closed on the other computer. Open it there.',
-    )
+    expect(describeLinked({ state: 'connected' }, null).tone).toBe('ok')
+    expect(describeLinked({ state: 'connecting' }, null).tone).toBe('wait')
+    expect(
+      describeLinked({ state: 'connected' }, { state: 'closed' }).text,
+    ).toBe('Linked, but Sumo is closed on the other computer. Open it there.')
+    // No answer from the assistant yet is no reason to call the computer unreachable.
+    expect(
+      describeLinked({ state: 'connected' }, { state: 'unreachable' }).tone,
+    ).toBe('wait')
+    for (const text of [
+      describeLinked({ state: 'unreachable' }, { state: 'ready' }).text,
+      describeLinkProvider(
+        { ...up, computer: { state: 'unreachable' }, assistant: undefined },
+        'm',
+      ),
+    ])
+      expect(text).toStartWith('Unreachable. Check that')
   })
 
   it('names a device’s kind and its sync', () => {

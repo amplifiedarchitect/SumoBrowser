@@ -9,7 +9,9 @@
  * Uses the compiled agent server as Sumo and a paired phone do. The unit tests run the source; the
  * compile step can break a correct source, so the program that ships is started and checked here.
  *
- *   bun apps/server/scripts/check-compiled-server.ts <sumo_server> <expected version>
+ *   bun apps/server/scripts/check-compiled-server.ts <sumo_server> <expected version> [an update's folder]
+ *
+ * With the third, the program runs an update's code (<folder>/resources/server.code.gz), as after an update.
  *
  * The browser and the model are stand-ins on 127.0.0.1, the home folder is a new one. Checked: chats
  * with a tool step, History, a phone's own chats, tasks and their runs, providers, agents, and every
@@ -25,9 +27,11 @@ import { KlavisService } from '../src/api/services/klavis'
 import type { Env } from '../src/api/types'
 import { SUMO_APP_ORIGIN } from '../src/api/utils/cors'
 
-const [program, version] = process.argv.slice(2)
+const [program, version, update] = process.argv.slice(2)
 if (!program || !version) {
-  console.error('usage: check-compiled-server.ts <sumo_server> <version>')
+  console.error(
+    'usage: check-compiled-server.ts <sumo_server> <version> [update]',
+  )
   process.exit(2)
 }
 
@@ -147,7 +151,9 @@ writeFileSync(
   JSON.stringify({
     ports: { server: port, cdp: browser.port },
     directories: {
-      resources: resolve(dirname(program), '..'),
+      resources: update
+        ? join(update, 'resources')
+        : resolve(dirname(program), '..'),
       execution: home,
     },
     instance: {},
@@ -169,11 +175,17 @@ for (const name of ['NODE_ENV', 'BUN_BE_BUN', 'SUMO_USE_MOCK_LLM']) {
   delete env[name]
 }
 
-const shown = Bun.spawnSync([program, '--version'], { env, windowsHide: true })
+const command = update
+  ? [program, `--code=${join(update, 'resources', 'server.code.gz')}`]
+  : [program]
+const shown = Bun.spawnSync([...command, '--version'], {
+  env,
+  windowsHide: true,
+})
 const reported = shown.stdout.toString().trim()
 check('the program names its version', reported === version, reported)
 
-const server = Bun.spawn([program, '--config', configPath], {
+const server = Bun.spawn([...command, '--config', configPath], {
   env,
   stdout: 'pipe',
   stderr: 'pipe',

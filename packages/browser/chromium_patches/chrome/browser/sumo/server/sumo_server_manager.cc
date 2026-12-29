@@ -1,6 +1,6 @@
 diff --git a/chrome/browser/sumo/server/sumo_server_manager.cc b/chrome/browser/sumo/server/sumo_server_manager.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee86c3b0612
+index 0000000000000000000000000000000000000000..bcff39ae139eef12149bfd4018773f6d03e2cb76
 --- /dev/null
 +++ b/chrome/browser/sumo/server/sumo_server_manager.cc
 @@ -0,0 +1,1672 @@
@@ -794,6 +794,7 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +  config.paths.fallback_exe = GetSumoServerExecutablePath();
 +  config.paths.fallback_resources = GetSumoServerResourcesPath();
 +  config.paths.execution = GetSumoExecutionDir();
++  config.paths.state = GetProductStateDirectory(GetProduct());
 +
 +  // Capture one installation for this process. Never resolve executable and
 +  // resources independently or relabel this process when ready state changes.
@@ -803,6 +804,7 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +                                 : version_store_->GetBestAvailable();
 +    next_installation_.reset();
 +    config.paths.exe = launched_installation_->executable;
++    config.paths.code = launched_installation_->code;
 +    config.paths.resources = launched_installation_->resources;
 +  } else {
 +    config.paths.exe = config.paths.fallback_exe;
@@ -889,11 +891,9 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +  }
 +
 +  if (result.used_fallback && version_store_ && launched_installation_) {
-+    // The selected download's executable vanished, so it can never run. Unlike
++    // The selected download's files vanished, so it can never run. Unlike
 +    // a supervision rejection there is nothing worth keeping on disk.
-+    if (launched_installation_->downloaded) {
-+      version_store_->RemoveInvalidVersion(launched_installation_->version);
-+    }
++    version_store_->RemoveInvalidDownload(*launched_installation_);
 +    launched_installation_ = version_store_->GetBundled();
 +    CompleteUpdate(false);
 +  }
@@ -1134,8 +1134,8 @@ index 0000000000000000000000000000000000000000..b66b3e6891585800aa007e2a2a651ee8
 +                        ? GetRunningVersion().GetString()
 +                        : "(unknown version)");
 +      CompleteUpdate(true);
-+      if (updater_) {
-+        updater_->OnServerActivated();
++      if (version_store_ && running_installation_) {
++        version_store_->RemoveSuperseded(*running_installation_);
 +      }
 +      MaybeActivateReadyVersion();
 +    }
